@@ -1,39 +1,40 @@
 import type { Metadata } from "next";
-import { projects } from "@/data/projects";
-import { ProjectCard } from "@/components/project-card";
+import { Entrance } from "@/components/motion/entrance";
+import { ProjectCard } from "@/components/public/project-card";
+import { getPublishedProjects } from "@/lib/content/queries";
+import { pageMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Projects",
-  description: "Software engineering projects by Favour Michael.",
-};
+  description:
+    "Projects Favour Michael has built and shipped, with case studies.",
+  path: "/projects",
+});
 
-const STATUS_ORDER = { live: 0, "in-development": 1, archived: 2 };
-
-export default function ProjectsPage() {
-  const sorted = [...projects].sort(
-    (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]
-  );
+// Design 03 (FR-2.1): every published project in Favour's manual order.
+export default async function ProjectsPage() {
+  const projects = await getPublishedProjects();
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-      <p className="font-mono text-xs uppercase tracking-[0.3em] text-data-cyan">
-        Section 02 / 03
-      </p>
-      <h1 className="mt-4 font-mono text-4xl font-bold text-text-primary sm:text-5xl">
-        Projects
-      </h1>
-
-      {sorted.length > 0 ? (
-        <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2">
-          {sorted.map((project) => (
-            <ProjectCard key={project.slug} project={project} />
-          ))}
-        </div>
-      ) : (
-        <p className="mt-12 text-sm text-text-secondary">
-          Projects are being added.
+    <div className="mx-auto w-full max-w-[880px] px-5 pt-4 pb-6 lg:px-10 lg:pt-14">
+      <Entrance>
+        <h1 className="text-5xl font-extrabold tracking-[-0.04em] lg:text-[64px]">
+          Projects
+        </h1>
+      </Entrance>
+      <Entrance order={1}>
+        <p className="mt-3 mb-5 text-[17px] leading-normal text-muted">
+          What I have built and shipped, in the order I would walk you through
+          them.
         </p>
-      )}
+      </Entrance>
+      {projects.map((project, index) => (
+        <ProjectCard
+          key={project.slug}
+          project={project}
+          priority={index === 0}
+        />
+      ))}
     </div>
   );
 }

@@ -1,109 +1,100 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "../styles/motion.css";
 
-@custom-variant dark (&:is(.dark *));
+/* Short desktop windows: the sticky home column tightens so it fits the
+   viewport. At full size it is 894 px tall (measured at 1440 wide), so
+   anything shorter than 900 px uses the tight sizes. */
+@custom-variant short (@media (max-height: 899px));
 
+/*
+ * Design tokens (docs/design, CLAUDE.md). The only place raw colours live.
+ * The theme follows the device setting; there is no toggle in slice 1a.
+ */
 :root {
-  --bg-void: #0b0d10;
-  --bg-panel: #12151a;
-  --line: #22262c;
-  --text-primary: #f2f0ea;
-  --text-secondary: #8b8f96;
-  --signal-amber: #ffa630;
-  --data-cyan: #6fe7dd;
-  --status-nominal: #4ade80;
+  color-scheme: light dark;
 
-  --background: var(--bg-void);
-  --foreground: var(--text-primary);
-  --card: var(--bg-panel);
-  --card-foreground: var(--text-primary);
-  --popover: var(--bg-panel);
-  --popover-foreground: var(--text-primary);
-  --primary: var(--signal-amber);
-  --primary-foreground: #0b0d10;
-  --secondary: var(--bg-panel);
-  --secondary-foreground: var(--text-primary);
-  --muted: var(--bg-panel);
-  --muted-foreground: var(--text-secondary);
-  --accent: var(--data-cyan);
-  --accent-foreground: #0b0d10;
-  --destructive: #ef4444;
-  --border: var(--line);
-  --input: var(--line);
-  --ring: var(--signal-amber);
-  --radius: 0.375rem;
+  --ground: #f1f4f0;
+  --surface: #ffffff;
+  --ink: #15231e;
+  --muted: #4f5d57;
+  --line: #d3dbd5;
+  --accent-text: #8a5a00;
+  --accent-fill: #e9a93b;
+  --on-accent: #15231e;
+  --contour: #bcc9c1;
+  /* The design's marigold ring is 1.86:1 on the light ground; WCAG 1.4.11 needs
+     3:1, so light mode rings in accent text (5.35:1). Dark keeps marigold (9.22:1). */
+  --focus-ring: var(--accent-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #10201b;
+    --surface: #182c26;
+    --ink: #e8eee9;
+    --muted: #a3b5ad;
+    --line: #2a403a;
+    --accent-text: #f2b544;
+    --accent-fill: #f2b544;
+    --on-accent: #10201b;
+    --contour: #2d4b42;
+    --focus-ring: var(--accent-fill);
+  }
 }
 
 @theme inline {
-  --color-bg-void: var(--bg-void);
-  --color-bg-panel: var(--bg-panel);
-  --color-line: var(--line);
-  --color-text-primary: var(--text-primary);
-  --color-text-secondary: var(--text-secondary);
-  --color-signal-amber: var(--signal-amber);
-  --color-data-cyan: var(--data-cyan);
-  --color-status-nominal: var(--status-nominal);
+  --font-sans: var(--font-schibsted), system-ui, sans-serif;
 
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
   --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
+  --color-line: var(--line);
+  --color-accent-text: var(--accent-text);
+  --color-accent-fill: var(--accent-fill);
+  --color-on-accent: var(--on-accent);
+  --color-contour: var(--contour);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* shadcn's semantic names, pointed at our tokens so future components match. */
+  --color-background: var(--ground);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--accent-fill);
+  --color-primary-foreground: var(--on-accent);
+  --color-secondary: var(--surface);
+  --color-secondary-foreground: var(--ink);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--surface);
+  --color-accent-foreground: var(--ink);
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--focus-ring);
 
-  --font-mono: var(--font-space-mono);
-  --font-sans: var(--font-geist);
-
-  --ease-flight: cubic-bezier(0.16, 1, 0.3, 1);
+  --radius-sm: 12px;
+  --radius-md: 14px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
 }
 
 @layer base {
   * {
-    @apply border-border;
-  }
-  body {
-    @apply bg-background text-foreground;
+    @apply border-line;
   }
   html {
-    @apply font-sans;
+    @apply bg-ground font-sans text-ink antialiased;
   }
-}
-
-body {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-}
-
-::selection {
-  background: var(--signal-amber);
-  color: var(--bg-void);
-}
-
-/* Custom cursor is toggled on <html> via JS, gated on fine pointer + motion-safe */
-html.custom-cursor,
-html.custom-cursor * {
-  cursor: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html.custom-cursor,
-  html.custom-cursor * {
-    cursor: auto;
+  body {
+    @apply min-h-dvh;
+  }
+  /* Visible focus everywhere (WCAG 2.2 AA), as in the designs. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 3px;
   }
 }

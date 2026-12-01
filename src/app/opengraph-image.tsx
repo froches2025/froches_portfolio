@@ -1,45 +1,20 @@
-import { ImageResponse } from "next/og";
+import { getProfile } from "@/lib/content/queries";
+import { DEFAULT_SHARE_IMAGE } from "@/lib/og/constants";
+import {
+  renderShareImage,
+  SHARE_IMAGE_SIZE,
+  SHARE_IMAGE_TYPE,
+} from "@/lib/og/render";
 
-export const alt = "Favour Michael — Software Engineer";
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
+// The site's default share image (FR-10.3), prerendered from the cached profile.
+export const alt = DEFAULT_SHARE_IMAGE.alt;
+export const size = SHARE_IMAGE_SIZE;
+export const contentType = SHARE_IMAGE_TYPE;
 
-export default function OGImage() {
-  return new ImageResponse(
-    (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          padding: "80px",
-          background: "#0B0D10",
-          color: "#F2F0EA",
-          fontFamily: "monospace",
-        }}
-      >
-        <div style={{ display: "flex", color: "#6FE7DD", fontSize: 24, letterSpacing: 4 }}>
-          SOFTWARE ENGINEER
-        </div>
-        <div style={{ display: "flex", fontSize: 96, fontWeight: 700, marginTop: 24 }}>
-          Favour Michael
-        </div>
-        <div style={{ display: "flex", color: "#8B8F96", fontSize: 28, marginTop: 24 }}>
-          Frontend-focused engineer building fast, reliable interfaces.
-        </div>
-        <div
-          style={{
-            display: "flex",
-            marginTop: 48,
-            width: 200,
-            height: 4,
-            background: "#FFA630",
-          }}
-        />
-      </div>
-    ),
-    { ...size }
-  );
+export default async function Image() {
+  const profile = await getProfile();
+  return renderShareImage({
+    title: profile.full_name,
+    subtitle: [profile.headline, profile.location].filter(Boolean).join(", "),
+  });
 }

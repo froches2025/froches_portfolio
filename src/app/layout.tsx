@@ -1,66 +1,61 @@
 import type { Metadata } from "next";
-import { Geist, Space_Mono } from "next/font/google";
+import { MotionPreferenceProvider } from "@/components/motion/motion-preference";
+import { LazyCommandPalette } from "@/components/public/lazy-command-palette";
+import { PaletteProvider } from "@/components/public/palette-provider";
+import { SiteFooter } from "@/components/public/site-footer";
+import { SiteHeader } from "@/components/public/site-header";
+import { SkipLink } from "@/components/public/skip-link";
+import { getProfile, getPublishedProjects } from "@/lib/content/queries";
+import {
+  hasResume,
+  paletteItems,
+  RESUME_HREF,
+  socialLinks,
+} from "@/lib/content/site";
+import { env } from "@/lib/env";
+import { pageMetadata, SITE_NAME } from "@/lib/seo/metadata";
+import { schibsted } from "./fonts";
 import "./globals.css";
-import { SiteNav } from "@/components/site-nav";
-import { SiteFooter } from "@/components/site-footer";
-import { CommandPalette } from "@/components/command-palette";
-import { CustomCursor } from "@/components/custom-cursor";
-import { LoadSequence } from "@/components/load-sequence";
-import { TelemetryTrackerMount } from "@/components/telemetry-tracker-mount";
 
-const geist = Geist({
-  variable: "--font-geist",
-  subsets: ["latin"],
-  display: "swap",
-});
+const DESCRIPTION =
+  "Favour Michael is a software engineer in Kigali, Rwanda, who builds and ships AI-powered products for African users.";
 
-const spaceMono = Space_Mono({
-  variable: "--font-space-mono",
-  subsets: ["latin"],
-  weight: ["400", "700"],
-  display: "swap",
-});
-
-const siteUrl = "https://portfolio.froches.tech";
-
+// FR-10.1. metadataBase makes canonicals and share-image URLs absolute; it is
+// https://froches.tech in production (technical-design section 6).
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: {
-    default: "Favour Michael — Software Engineer",
-    template: "%s — Favour Michael",
-  },
-  description:
-    "Frontend-focused software engineer building fast, reliable interfaces — from campus navigation to AI-powered products.",
-  openGraph: {
-    title: "Favour Michael — Software Engineer",
-    description:
-      "Frontend-focused software engineer building fast, reliable interfaces — from campus navigation to AI-powered products.",
-    url: siteUrl,
-    siteName: "Favour Michael",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Favour Michael — Software Engineer",
-    description:
-      "Frontend-focused software engineer building fast, reliable interfaces — from campus navigation to AI-powered products.",
-  },
+  metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL),
+  // The image comes from ./opengraph-image.tsx in this same folder.
+  ...pageMetadata({ description: DESCRIPTION, path: "/", image: "file" }),
+  title: { template: `%s · ${SITE_NAME}`, default: SITE_NAME },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  // Cached at build (see src/lib/content/queries.ts); no query per visit.
+  const [profile, projects] = await Promise.all([
+    getProfile(),
+    getPublishedProjects(),
+  ]);
+
   return (
-    <html
-      lang="en"
-      className={`${geist.variable} ${spaceMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col bg-bg-void text-text-primary">
-        <LoadSequence />
-        <CustomCursor />
-        <SiteNav />
-        <TelemetryTrackerMount />
-        <main className="flex-1">{children}</main>
-        <SiteFooter />
-        <CommandPalette />
+    <html lang="en" className={schibsted.variable}>
+      <body className="flex min-h-dvh flex-col">
+        <MotionPreferenceProvider>
+          <PaletteProvider>
+            <SkipLink />
+            <SiteHeader
+              resumeHref={hasResume(profile) ? RESUME_HREF : undefined}
+            />
+            <main id="main" tabIndex={-1} className="flex-1 outline-none">
+              {children}
+            </main>
+            <SiteFooter links={socialLinks(profile)} />
+            <LazyCommandPalette items={paletteItems(profile, projects)} />
+          </PaletteProvider>
+        </MotionPreferenceProvider>
       </body>
     </html>
   );

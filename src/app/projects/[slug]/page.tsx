@@ -1,123 +1,230 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink, GitFork } from "lucide-react";
-import { projects } from "@/data/projects";
+import { Entrance } from "@/components/motion/entrance";
+import { Gallery } from "@/components/public/gallery";
+import { SiteLink } from "@/components/public/site-link";
+import { paragraphs, statusLabel } from "@/lib/content/format";
+import {
+  getProjectBySlug,
+  getProjectSlugs,
+  getPublishedProjects,
+} from "@/lib/content/queries";
+import { publicStorageUrl } from "@/lib/content/storage";
+import { pageMetadata } from "@/lib/seo/metadata";
+import type { Project } from "@/lib/validation/content";
 
-export function generateStaticParams() {
-  return projects.map((p) => ({ slug: p.slug }));
+// The complete page must come from static output. For a slug that was not
+// prerendered, Next.js waits for the page instead of streaming a fallback
+// shell, so notFound() can still answer with a real 404.
+export const ensureStatic = "navigation";
+
+export async function generateStaticParams() {
+  const slugs = await getProjectSlugs();
+  return slugs.map((slug) => ({ slug }));
+}
+
+// Unknown slugs stop here, against the cached slug list, before any project
+// query: random URLs never reach Supabase (NFR-4). Drafts are not in the list
+// (RLS hides them), so they are 404 too (FR-2.5).
+async function loadProject(slug: string): Promise<Project> {
+  const slugs = await getProjectSlugs();
+  if (!slugs.includes(slug)) notFound();
+  const project = await getProjectBySlug(slug);
+  if (!project) notFound();
+  return project;
 }
 
 export async function generateMetadata({
   params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
+}: PageProps<"/projects/[slug]">): Promise<Metadata> {
   const { slug } = await params;
-  const project = projects.find((p) => p.slug === slug);
+  const slugs = await getProjectSlugs();
+  if (!slugs.includes(slug)) return {};
+  const project = await getProjectBySlug(slug);
   if (!project) return {};
-  return {
+  return pageMetadata({
     title: project.title,
-    description: project.oneLiner,
-  };
+    description: project.one_liner,
+    path: `/projects/${project.slug}`,
+    image: {
+      url: `/projects/${project.slug}/share.png`,
+      alt: `${project.title}: case study by Favour Michael`,
+    },
+  });
 }
 
-const STATUS_LABEL = {
-  live: "LIVE",
-  "in-development": "IN DEVELOPMENT",
-  archived: "ARCHIVED",
-} as const;
+const SECTIONS = [
+  ["problem_md", "Problem"],
+  ["role_md", "My role"],
+  ["approach_md", "Approach"],
+  ["challenges_md", "Challenges"],
+  ["outcome_md", "Outcome"],
+] as const;
 
-export default async function ProjectDetailPage({
-  params,
+function Section({
+  title,
+  children,
 }: {
-  params: Promise<{ slug: string }>;
+  title: string;
+  children: React.ReactNode;
 }) {
+  return (
+    <section className="border-t border-line pt-5">
+      <h2 className="mb-2.5 text-[22px] font-bold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+// Case study (designs 05 and 06; FR-2.3 to 2.6). Empty sections are not rendered.
+export default async function CaseStudyPage({
+  params,
+}: PageProps<"/projects/[slug]">) {
   const { slug } = await params;
-  const project = projects.find((p) => p.slug === slug);
-  if (!project) notFound();
+  const project = await loadProject(slug);
+  const projects = await getPublishedProjects();
+  const position = projects.findIndex((item) => item.slug === project.slug);
+  const previous = position > 0 ? projects[position - 1] : null;
+  const next = position < projects.length - 1 ? projects[position + 1] : null;
+
+  const textSections = SECTIONS.flatMap(([field, title]) => {
+    const text = project[field];
+    return text ? [{ field, title, text }] : [];
+  });
+
+  const slides = project.project_images.map((image) => ({
+    src: publicStorageUrl("project-images", image.storage_path),
+    alt: image.alt,
+    caption: image.caption,
+    width: image.width,
+    height: image.height,
+  }));
+
+  const stackSection =
+    project.stack.length > 0 ? (
+      <Section key="stack" title="Stack">
+        <ul className="flex flex-wrap gap-2" aria-label="Stack">
+          {project.stack.map((tag) => (
+            <li
+              key={tag}
+              className="mi-chip rounded-full border border-line px-2.5 py-[5px] text-[13px] font-medium text-muted"
+            >
+              {tag}
+            </li>
+          ))}
+        </ul>
+      </Section>
+    ) : null;
+
+  // Text sections in order, with Stack placed after Approach as in the design
+  // (or last when there is no Approach).
+  const body: React.ReactNode[] = [];
+  for (const section of textSections) {
+    body.push(
+      <Section key={section.field} title={section.title}>
+        <div className="flex flex-col gap-3 text-[17px] leading-[1.6]">
+          {paragraphs(section.text).map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+        </div>
+      </Section>,
+    );
+    if (section.field === "approach_md") body.push(stackSection);
+  }
+  if (!textSections.some((section) => section.field === "approach_md"))
+    body.push(stackSection);
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
+    <article className="mx-auto w-full max-w-[760px] px-5 pt-4 pb-6 lg:px-10 lg:pt-10">
       <Link
         href="/projects"
-        className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-text-secondary transition-colors hover:text-signal-amber"
+        className="mi-link inline-block py-2.5 text-base font-semibold text-muted"
       >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        All Projects
+        All projects
       </Link>
-
-      <div className="mt-6 flex items-center gap-3">
-        <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-text-secondary">
-          {project.status === "live" && (
-            <span className="h-1.5 w-1.5 rounded-full bg-status-nominal" />
-          )}
-          {STATUS_LABEL[project.status]}
-        </span>
-        <span className="font-mono text-[10px] text-text-secondary">
-          {project.year}
-        </span>
-      </div>
-
-      <h1 className="mt-3 font-mono text-4xl font-bold text-text-primary sm:text-5xl">
-        {project.title}
-      </h1>
-      <p className="mt-3 text-lg text-text-secondary">{project.oneLiner}</p>
-
-      {project.images.length > 0 && (
-        <div className="mt-8 overflow-hidden rounded-lg border border-line">
-          <Image
-            src={project.images[0].src}
-            alt={project.images[0].alt}
-            width={1200}
-            height={675}
-            className="h-auto w-full"
-          />
-        </div>
-      )}
-
-      <div className="mt-8 flex flex-wrap gap-2">
-        {project.stack.map((s) => (
-          <span
-            key={s}
-            className="rounded border border-line px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-text-secondary"
-          >
-            {s}
-          </span>
-        ))}
-      </div>
-
-      {project.description && (
-        <p className="mt-8 text-base leading-relaxed text-text-primary">
-          {project.description}
-        </p>
-      )}
-
-      {(project.liveUrl || project.repoUrl) && (
-        <div className="mt-8 flex flex-wrap gap-4">
-          {project.liveUrl && (
-            <a
-              href={project.liveUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-md border border-signal-amber/60 bg-signal-amber/10 px-4 py-2 font-mono text-xs uppercase tracking-widest text-signal-amber transition-colors hover:bg-signal-amber/20"
+      <Entrance>
+        <h1 className="mt-2 text-5xl font-extrabold tracking-[-0.04em] lg:text-[64px]">
+          {project.title}
+        </h1>
+      </Entrance>
+      <Entrance order={1}>
+        <p className="mt-3 text-[19px] leading-[1.45]">{project.tagline}</p>
+      </Entrance>
+      <Entrance order={2}>
+        <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3">
+          <div>
+            <dt className="text-sm text-muted">Status</dt>
+            <dd className="mt-0.5 text-base font-semibold">
+              {statusLabel(project.status)}
+            </dd>
+          </div>
+          {project.built_at ? (
+            <div>
+              <dt className="text-sm text-muted">Built at</dt>
+              <dd className="mt-0.5 text-base font-semibold">
+                {project.built_at}
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      </Entrance>
+      {project.live_url || project.repo_url ? (
+        <Entrance order={3} className="mt-6 flex flex-col gap-3 sm:flex-row">
+          {project.live_url ? (
+            <SiteLink
+              href={project.live_url}
+              className="mi-btn flex h-[52px] items-center justify-center gap-2 rounded-[14px] bg-accent-fill px-6 text-[17px] font-bold text-on-accent"
             >
-              Live Site <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          )}
-          {project.repoUrl && (
-            <a
-              href={project.repoUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 font-mono text-xs uppercase tracking-widest text-text-primary transition-colors hover:border-signal-amber/60"
+              {project.live_label ?? "Visit site"}
+            </SiteLink>
+          ) : null}
+          {project.repo_url ? (
+            <SiteLink
+              href={project.repo_url}
+              className="mi-btn flex h-[52px] items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-ink px-6 text-[17px] font-semibold"
             >
-              Repo <GitFork className="h-3.5 w-3.5" />
-            </a>
-          )}
-        </div>
-      )}
-    </div>
+              {project.repo_label ?? "View code"}
+            </SiteLink>
+          ) : null}
+        </Entrance>
+      ) : null}
+
+      {slides.length > 0 ? (
+        <Gallery title={project.title} slides={slides} />
+      ) : null}
+
+      <div className="mt-10 flex flex-col gap-8">{body}</div>
+
+      {previous || next ? (
+        <nav
+          aria-label="More projects"
+          className="mt-10 grid gap-6 border-t border-line pt-5 sm:grid-cols-2"
+        >
+          {previous ? (
+            <div className="flex flex-col gap-1">
+              <span className="text-sm text-muted">Previous project</span>
+              <Link
+                href={`/projects/${previous.slug}`}
+                className="mi-link self-start text-2xl font-bold tracking-[-0.02em]"
+              >
+                {previous.title}
+              </Link>
+            </div>
+          ) : null}
+          {next ? (
+            <div className="flex flex-col gap-1 sm:col-start-2 sm:text-right">
+              <span className="text-sm text-muted">Next project</span>
+              <Link
+                href={`/projects/${next.slug}`}
+                className="mi-link text-2xl font-bold tracking-[-0.02em] sm:self-end"
+              >
+                {next.title}
+              </Link>
+            </div>
+          ) : null}
+        </nav>
+      ) : null}
+    </article>
   );
 }
