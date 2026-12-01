@@ -92,7 +92,7 @@ Favour runs these against the production Supabase project; see [technical design
 
 ## Contributing
 
-- Branch from `v2` (from `main` after launch): `feat/`, `fix/`, `chore/`, `docs/` or `test/` plus a short slug.
+- Branch from `main`: `feat/`, `fix/`, `chore/`, `docs/` or `test/` plus a short slug.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org) and cite FR numbers, for example `feat(projects): add case study slideshow (FR-2.4)`. A git hook checks every message, and CI checks the commits and the PR title.
 - CI runs on every pull request to `v2` and `main`: `lint`, `typecheck`, `commitlint`, `unit`, `database`, `build`, `e2e` and `lighthouse`.
 - Database changes go in a new file in `supabase/migrations/`, never by editing an applied one. Every table needs row-level security and a policy; the `database` job fails otherwise.

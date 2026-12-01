@@ -43,7 +43,7 @@ Slice 1 is split so the new site can launch by 15 Nov: slice 1a replaces the liv
 | --- | --- | --- |
 | 0. Hotfix (done outside this PRD) | Current site content synced to the resume, resume PDF, froches.tech domain | 12 Nov 2026 |
 | 1a. Public v2 | New design. Home, projects list, case study pages with image slideshow, About, resume download, command palette. Supabase schema with row-level security, seeded from the resume. CI, tests, docs. v2 replaces the live site and portfolio.froches.tech redirects to froches.tech. | Mon 23 Nov 2026 |
-| 1b. Admin | GitHub sign-in locked to Favour, projects with draft and published, image upload, featured order by hand, resume upload, and editing of profile, About, experience, education, roles and skills. Until it ships, content changes go through reviewed Claude Code PRs. | From Mon 30 Nov 2026 |
+| 1b. Admin | GitHub sign-in locked to Favour, projects with draft and published, image upload, featured order by hand, resume upload, and editing of everything on the public site: profile and hero copy, portrait, About fact cards, experience, education, roles, skills and certificates. Until it ships, content changes go through reviewed Claude Code PRs. | From Wed 2 Dec 2026 |
 | 2. Engage | Contact form with admin inbox, email to Favour and auto-reply. Guestbook with bot check, approval queue and email alert. First-party counts (resume downloads, contact sends, guestbook posts, project link clicks) in the admin panel. Vercel Speed Insights. | After slice 1b |
 | 3. Delight | Playful details such as a small pop-out easter egg, per-project share images, motion polish. Optional WebGL hero only if it passes the performance budget. | Agile sprints after slice 2 |
 
@@ -60,13 +60,13 @@ Slice 1 is split so the new site can launch by 15 Nov: slice 1a replaces the liv
 
 ## 3. Functional requirements
 
-Fifty requirements in 11 groups. Every commit and PR cites the FR numbers it touches. The slice column matches section 2; a plain 1 means slice 1a.
+Fifty-two requirements in 11 groups. Every commit and PR cites the FR numbers it touches. The slice column matches section 2; a plain 1 means slice 1a.
 
 ### FR-1 Public shell and navigation
 
 | ID | Requirement | Slice |
 | --- | --- | --- |
-| FR-1.1 | Home shows name, role, a one-line pitch and three actions: View projects, Download resume, Contact. | 1 |
+| FR-1.1 | Home shows name, role, a one-line pitch and three actions: View projects, View resume, Contact. | 1 |
 | FR-1.2 | Home shows featured projects in the order Favour sets by hand, up to 4. | 1 |
 | FR-1.3 | Desktop: persistent side navigation that highlights the section in view. Phone: compact menu. Layout direction inspired by Brittany Chiang, made more dynamic. | 1 |
 | FR-1.4 | Going back from any page restores the previous scroll position and state. The page never resets to the start. | 1 |
@@ -99,7 +99,7 @@ Fifty requirements in 11 groups. Every commit and PR cites the FR numbers it tou
 
 | ID | Requirement | Slice |
 | --- | --- | --- |
-| FR-4.1 | Download resume is available from home, nav and About, and serves the latest PDF uploaded in admin. | 1 |
+| FR-4.1 | View resume is available from home, nav and About, and opens the latest PDF uploaded in admin in the browser, where visitors can read or save it (label changed from Download resume on 2 Dec 2026). | 1 |
 | FR-4.2 | The resume has one stable public URL. The v1 path /resume-favour-michael.pdf redirects to it, so links already sent keep working. | 1 |
 
 ### FR-5 Admin sign-in
@@ -116,9 +116,11 @@ Fifty requirements in 11 groups. Every commit and PR cites the FR numbers it tou
 | --- | --- | --- |
 | FR-6.1 | Create, edit and delete projects, each saved as draft or published. A draft can be previewed exactly as it will look before publishing. | 1b |
 | FR-6.2 | Upload, replace, reorder and delete project images. Alt text is required. Images are resized and compressed; size limit 10 MB per upload. | 1b |
-| FR-6.3 | Toggle featured and set the order of projects and featured projects by hand (move up and down on phone, drag on desktop). | 1b |
-| FR-6.4 | Saving published content updates the affected public pages within 60 seconds, without a redeploy. | 1b |
-| FR-6.5 | Edit profile (name, headline, bio, email, social links), experience, education, roles and skills. | 1b |
+| FR-6.3 | Toggle featured and set the order of projects and featured projects by hand with move up and move down buttons on every screen size (drag dropped on 2 Dec 2026: it would need a new library). | 1b |
+| FR-6.4 | Saving published content updates the affected public pages within 60 seconds, without a redeploy. A project published under a new web address appears after an automatic redeploy through the Vercel deploy hook, about 2 to 3 minutes (2 Dec 2026). | 1b |
+| FR-6.5 | Edit profile and hero copy (name, headline, location, pitch, availability, bio, email, social links, optional portrait), experience, education, roles and skills. Project copy includes tagline, highlight, link labels and built at (scope widened 2 Dec 2026). | 1b |
+| FR-6.9 | Edit About fact cards: title, text, optional link and link text, doodle, desktop size (normal, wide, tall), order, add and delete. The distance card can be moved but its text is fixed (2 Dec 2026). | 1b |
+| FR-6.10 | Upload, replace and remove a certificate on experience and education entries (PNG, JPG or PDF, 10 MB), shown as a View certificate link (2 Dec 2026). | 1b |
 | FR-6.6 | Upload a new resume PDF (PDF only, 5 MB limit). | 1b |
 | FR-6.7 | Every admin screen works one-handed on a 360 px wide phone. | 1b |
 | FR-6.8 | Leaving a form with unsaved changes asks for confirmation. | 1b |
@@ -237,7 +239,7 @@ Rules that cut across tables:
 
 ## 7. Delivery plan
 
-Four design phases each end at Favour's approval. Then slice 1 is built in nine reviewed steps on the v2 branch, and v2 replaces the live site only when the launch checklist is green. Schedule (agreed 12 Nov): technical and visual design on Fri 13 Nov, handoff and steps 1 to 3 on Sat 14 Nov, steps 4 to 6 and the 1a launch on Sun 15 Nov. Slice 1b follows around 22 Nov (proposed). Moved on 23 Nov 2026: the 1a launch is Mon 23 Nov 2026 and slice 1b starts Mon 30 Nov 2026.
+Four design phases each end at Favour's approval. Then slice 1 is built in nine reviewed steps on the v2 branch, and v2 replaces the live site only when the launch checklist is green. Schedule (agreed 12 Nov): technical and visual design on Fri 13 Nov, handoff and steps 1 to 3 on Sat 14 Nov, steps 4 to 6 and the 1a launch on Sun 15 Nov. Slice 1b follows around 22 Nov (proposed). Moved on 23 Nov 2026: the 1a launch is Mon 23 Nov 2026 and slice 1b starts Mon 30 Nov 2026. Slice 1a launched on 1 Dec 2026; slice 1b started on 2 Dec 2026 with the admin designs. The v2 branch is retired: steps 7 to 9 branch from main.
 
 &#91;embedded content: Delivery roadmap · 4 gated phases, 4 build stages, not to scale\]
 
@@ -246,12 +248,12 @@ Slice 1 build steps. Each is one branch, one plan reviewed before code, one PR w
 1. Scaffold v2, pinned versions, CI pipeline, environments (chore/scaffold).
 2. Supabase schema, row-level security, the automatic RLS test, seed data taken from the resume.
 3. Design tokens, layout shell, navigation, motion system with reduce-motion and low-power modes.
-4. Public pages: home, projects, case study with slideshow, About, resume download, command palette.
+4. Public pages: home, projects, case study with slideshow, About, resume link, command palette.
 5. SEO, share image, sitemap, redirects, Lighthouse and accessibility checks in CI.
 6. Launch 1a: merge v2 into main, froches.tech as primary, portfolio.froches.tech redirects, smoke test on phone and laptop.
-7. Admin sign-in with GitHub, locked to Favour's user ID.
+7. Admin sign-in with GitHub, locked to Favour's user ID, the denied page, sign-out and the 7-day expiry.
 8. Admin projects: create, edit, draft and publish, images, featured and manual order, page refresh on save.
-9. Admin profile, experience, education, roles, skills and resume upload.
+9. Admin profile and hero copy, portrait, fact cards, experience, education, roles, skills, certificates and resume upload; the View resume label.
 
 ## 8. Risks and open questions
 
@@ -283,6 +285,7 @@ The biggest risk is the domain: everything Favour has deployed sits under froche
 - [x] Dates moved (23 Nov 2026): slice 1a launches Mon 23 Nov 2026; slice 1b starts Mon 30 Nov 2026.
 - [x] A share image per case study ships in slice 1a, not slice 3 (23 Nov 2026).
 - [x] The www and portfolio.froches.tech redirects are Vercel domain settings (308, path kept), not code (23 Nov 2026).
+- [x] Slice 1b scope (2 Dec 2026): the admin edits everything on the public site (FR-6.5, FR-6.9, FR-6.10); reordering uses up and down buttons everywhere (FR-6.3); a new project's first publish waits for a redeploy (FR-6.4); the resume button reads View resume and opens the PDF (FR-4.1); admin screens approved, source in docs/design/source/admin/.
 - [x] Domain renewal reminder scheduled for 1 June 2027.
 - [x] GitHub sign-in uses email device codes today; two-factor authentication to be turned on before launch.
 - [x] X (x.com/froches\_) is included in social links.

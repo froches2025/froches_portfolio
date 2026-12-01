@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin: sign in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid #E9A93B;outline-offset:2px}
+.mi-btn{transition:transform .18s cubic-bezier(.2,.8,.2,1),filter .18s}
+.mi-btn:hover{transform:translateY(-1px);filter:brightness(1.04)}
+.mi-btn:active{transform:scale(.97)}
+.mi-row{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
+.mi-row:active{transform:scale(.99)}
+@media (hover:none){.mi-btn:hover{transform:none}}
+@media (prefers-reduced-motion: reduce){.mi-btn,.mi-row{transition:none}}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:{{t.ground}};color:{{t.ink}};font-family:&#39;Schibsted Grotesk&#39;,system-ui,sans-serif;position:relative;overflow:hidden">
+<svg aria-hidden="true" width="390" height="420" viewBox="0 0 390 420" fill="none" stroke="{{t.contour}}" stroke-width="1.4" style="position:absolute;left:0;bottom:0">
+<path d="M-20 380c60-40 120-20 170-60s90-110 160-120 90 20 120 10"></path><path d="M-20 410c70-30 130-10 190-50s100-100 170-110 70 10 90 5"></path>
+<path d="M-20 350c50-50 110-40 150-80s80-120 150-130 110 30 150 20"></path><path d="M-20 320c40-55 100-60 135-100s70-120 140-140 120 30 170 25"></path>
+<path d="M60 430c20-40 60-60 110-60s80 30 130 20 70-40 110-40"></path></svg>
+<main style="position:relative;padding:120px 24px 0;display:flex;flex-direction:column;gap:20px">
+<p style="margin:0;font-size:17px;font-weight:700">Favour Michael</p>
+<h1 style="margin:0;font-size:48px;font-weight:800;letter-spacing:-0.04em;line-height:1.02">Admin</h1>
+<p style="margin:0;font-size:17px;line-height:1.5;color:{{t.muted}}">Edit projects, the About page and your resume. Changes go live on froches.tech within a minute.</p>
+<div style="margin-top:12px;display:flex;flex-direction:column;gap:14px">
+<a href="AdminHome.dc.html" class="mi-btn" style="display:flex;align-items:center;justify-content:center;gap:10px;height:56px;border-radius:14px;background:{{t.ink}};color:{{t.ground}};font-weight:700;font-size:17px;text-decoration:none"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2z"></path></svg>Sign in with GitHub</a>
+<p style="margin:0;font-size:14px;line-height:1.5;color:{{t.muted}}">Only the froches2025 GitHub account can sign in. You stay signed in for 7 days after your last visit.</p>
+</div>
+<a href="Main.dc.html" style="margin-top:8px;font-size:16px;font-weight:600;color:{{t.ink}}">Back to the site</a>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["light", "dark"], "default": "light"}, "$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+renderVals() {
+const T={light:{ground:'#F1F4F0',surface:'#FFFFFF',ink:'#15231E',muted:'#4F5D57',line:'#D3DBD5',accentText:'#8A5A00',accentFill:'#E9A93B',onAccent:'#15231E',contour:'#BCC9C1',danger:'#B42318',dangerBg:'#FDECEA',okText:'#1E6B47',okBg:'#E3F1E8'},dark:{ground:'#10201B',surface:'#182C26',ink:'#E8EEE9',muted:'#A3B5AD',line:'#2A403A',accentText:'#F2B544',accentFill:'#F2B544',onAccent:'#10201B',contour:'#2D4B42',danger:'#FF9B8F',dangerBg:'#3A1F1C',okText:'#8FD6AE',okBg:'#173A2B'}};
+const t = T[this.props.theme] || T.light;
+return { t: t };
+}
+}
+</script>
+</body>
+</html>

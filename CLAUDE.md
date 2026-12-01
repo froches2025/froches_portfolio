@@ -6,22 +6,21 @@ Favour Michael's portfolio at froches.tech (portfolio.froches.tech redirects the
 
 ## Source of truth
 
-- `docs/prd.md` (requirements, FR-x.y numbers), `docs/technical-design.md` (layout, data model, routes, env vars, tests), `docs/design/` (numbered screenshots) and `docs/design/source/` (canvas source).
+- `docs/prd.md` (requirements, FR-x.y numbers), `docs/technical-design.md` (layout, data model, routes, env vars, tests), `docs/design/` (numbered screenshots of the public site) and `docs/design/source/` (canvas source). Admin screens have no screenshots: read their source in `docs/design/source/admin/` (see its README).
 - Never invent requirements, content, metrics, dates or copy. All site content comes from Favour's resume or from her directly. If something is missing or two docs disagree: stop and ask Favour.
 - Any change to behaviour updates the docs in the same PR.
 
-## Current phase: slice 1a (public v2), launch Mon 23 Nov 2026; slice 1b from Mon 30 Nov 2026
+## Current phase: slice 1b (admin), from Wed 2 Dec 2026
 
-Steps, one branch and one PR each, all branched from `v2`:
+Slice 1a (steps 1 to 6) launched on 1 Dec 2026. The `v2` branch is retired; every branch now starts from `main`.
 
-1. Scaffold, pinned versions, CI, environments (`chore/scaffold`).
-2. Supabase schema, row-level security, automatic RLS test, seed from the resume, keep-alive route and workflow.
-3. Design tokens, layout shell, navigation, motion system (reduce-motion and low-power modes).
-4. Public pages: home, projects, case study with slideshow, About with fact cards and distance card, resume, command palette, 404, privacy.
-5. SEO, share image, sitemap, redirects, Lighthouse and accessibility gates.
-6. Launch: merge v2 into main, domains, smoke test.
+Steps, one branch and one PR each:
 
-Out of scope until Favour says otherwise: admin panel and sign-in (slice 1b), contact form, guestbook, first-party counts, Speed Insights (slice 2), WebGL (slice 3), blog, sound, visitor accounts, AI chat, translations, selling services.
+7. Admin sign-in with GitHub locked to Favour's user ID, the denied page, sign-out, 7-day inactivity expiry (FR-5.1 to FR-5.3).
+8. Admin projects: list with featured star and up/down order, editor with draft and published, preview, images (compressed in the browser, signed uploads), delete with files, page refresh by cache tag and the deploy hook for new slugs (FR-6.1 to FR-6.4, FR-6.7, FR-6.8).
+9. Admin profile and hero copy, portrait, fact cards, experience, education, roles, skills, certificates and resume upload; the View resume label on the public site (FR-4.1, FR-6.5, FR-6.6, FR-6.9, FR-6.10).
+
+Out of scope until Favour says otherwise: contact form, guestbook, first-party counts, Speed Insights (slice 2), WebGL (slice 3), drag-to-reorder, desktop-specific admin layouts (admin screens sit in a centred column), blog, sound, visitor accounts, AI chat, translations, selling services.
 
 ## Stack (exact versions, no ^ or ~)
 
@@ -59,6 +58,7 @@ tests/unit/ tests/e2e/
 - **Design tokens (from docs/design):**
   - Light: ground #F1F4F0, surface #FFFFFF, ink #15231E, muted #4F5D57, line #D3DBD5, accent text #8A5A00, accent fill #E9A93B, on-accent #15231E, contour #BCC9C1.
   - Dark: ground #10201B, surface #182C26, ink #E8EEE9, muted #A3B5AD, line #2A403A, accent text and fill #F2B544, on-accent #10201B, contour #2D4B42.
+  - Admin status colours (admin screens only): danger #B42318 on danger background #FDECEA, success text #1E6B47 on #E3F1E8 (light); danger #FF9B8F on #3A1F1C, success text #8FD6AE on #173A2B (dark).
   - On-accent is the text on marigold buttons. The focus ring is accent text in light (the marigold ring is 1.86:1 on the light ground, under WCAG's 3:1) and accent fill in dark.
   - Tokens live in `src/app/globals.css` only; the two icon files repeat the hex values because icons cannot read CSS variables.
   - Type: Schibsted Grotesk only (400 to 800) via next/font. Radii 12, 14, 16, 20, 24 px. Signature motif: topographic contour lines; phone fact cards carry floating doodles.
@@ -68,7 +68,7 @@ tests/unit/ tests/e2e/
 ## Workflow
 
 1. Start every step in plan mode. The plan lists files, exact dependencies, tests, docs to update, and open questions. Wait for Favour's approval.
-2. One branch and one PR per step, from `v2`. Run `git status` before every commit.
+2. One branch and one PR per step, from `main`. Run `git status` before every commit.
 3. Conventional Commits with FR numbers, for example `feat(projects): add case study slideshow (FR-2.4)`.
 4. Before opening a PR, run lint, typecheck, unit tests, e2e tests and build, and report the real output. Never claim a check passed without running it.
 5. If a test fails, explain whether the test or the code is wrong, with proof, before changing either.

@@ -278,10 +278,10 @@ Five public screens ship in 1a and six admin screens in 1b. Every screen is desi
 
 | Screen | Contains | Main actions | Empty, loading and error states |
 | --- | --- | --- | --- |
-| Home | Name, headline, one-line pitch; up to 4 featured project cards; short About teaser; footer links | View projects, Download resume, Contact (email link until slice 2), open a featured project | No featured projects: the section is hidden |
+| Home | Name, headline, one-line pitch; up to 4 featured project cards; short About teaser; footer links | View projects, View resume, Contact (email link until slice 2), open a featured project | No featured projects: the section is hidden |
 | Projects | All published projects in manual order: cover, title, one-liner, year, stack tags, status | Open a case study | Zero published: a short note and the resume button |
 | Case study | Title, one-liner, status, year, stack, live and repo links, slideshow, the case study sections that have content, previous and next project | Swipe or arrow through images, open live site or repo, go to next project | Missing image: neutral placeholder with the alt text; missing section: hidden |
-| About | Bio, experience timeline, education, leadership roles, skills, optional headshot | Download resume, email, social links | No headshot: layout without it |
+| About | Bio, experience timeline, education, leadership roles, skills, optional headshot | View resume, email, social links | No headshot: layout without it |
 | 404 | Friendly message, links home and to projects | Navigate back | n/a |
 
 Across all public screens: desktop side navigation that highlights the section in view; compact menu on phones; command palette on Ctrl+K or Cmd+K with go-to-page and download-resume commands; going back restores scroll position (FR-1.4); skip-to-content link; dark and light themes following the device setting, with no toggle in slice 1a.
@@ -302,7 +302,7 @@ Shell, as built in step 3:
 | --- | --- | --- |
 | Sign in | GitHub button; denied message for other accounts | Sign in |
 | Dashboard | Drafts waiting, featured lineup, last resume update | Jump to a draft, reorder featured |
-| Projects list | Every project with draft or published badge and featured star | New project, reorder with up and down buttons (phone) or drag (desktop), toggle featured |
+| Projects list | Every project with draft or published badge and featured star | New project, reorder with up and down buttons on every screen size, toggle featured |
 | Project editor | Fields grouped as Basics, Links, Case study sections, Images; sticky Save bar | Save draft, Preview, Publish or Unpublish, upload, reorder and caption images, delete project with a typed confirmation |
 | Content | Tabs for Profile, Experience, Education, Roles, Skills | Edit, add, reorder and remove entries |
 | Resume | Current file name and date, upload box | Upload a new PDF, open the current one |
