@@ -1,0 +1,197 @@
+import { expect, test } from "@playwright/test";
+import { expectNoSeriousViolations, waitForHydration } from "./axe";
+import { signInAs, supabaseCookies } from "./admin-session";
+
+// Admin sign-in (FR-5.1 to FR-5.3). Accounts come from
+// tests/e2e/fixtures/admin-users.sql; GitHub itself is not reachable in CI,
+// so the callback is covered by tests/unit/auth-routes.test.ts.
+
+const EIGHT_DAYS_MS = 8 * 86_400_000;
+
+test.describe("signed out", () => {
+  test("the admin sends you to sign-in with a 307", async ({ page }) => {
+    const response = await page.request.get("/admin", { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers()["location"]).toMatch(/\/admin\/sign-in$/);
+
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Admin" }),
+    ).toBeVisible();
+    const button = page.getByRole("button", { name: "Sign in with GitHub" });
+    await expect(button).toBeVisible();
+    const form = page.locator("form", { has: button });
+    await expect(form).toHaveAttribute("method", "post");
+    await expect(form).toHaveAttribute("action", "/auth/sign-in");
+  });
+
+  test("sign-in and denied pages are never cached or indexed", async ({
+    page,
+  }) => {
+    for (const path of ["/admin/sign-in", "/admin/denied"]) {
+      const response = await page.request.get(path, { maxRedirects: 0 });
+      expect(response.status(), path).toBe(200);
+      expect(response.headers()["cache-control"], path).toContain("no-store");
+      expect(response.headers()["x-robots-tag"], path).toContain("noindex");
+      expect(response.headers()["set-cookie"], path).toBeUndefined();
+    }
+    await page.goto("/admin/sign-in");
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      /noindex/,
+    );
+  });
+});
+
+for (const account of ["other-github", "email-only"] as const) {
+  test(`${account} is signed out at once and shown the denied page`, async ({
+    page,
+    context,
+  }) => {
+    await signInAs(context, account);
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/admin\/denied$/);
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: "This account can’t open the admin",
+      }),
+    ).toBeVisible();
+    expect(await supabaseCookies(context)).toEqual([]);
+
+    await page
+      .getByRole("link", { name: "Try another GitHub account" })
+      .click();
+    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+  });
+}
+
+test.describe("signed in as Favour", () => {
+  test("admin home shows only what exists in this step", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(context, "admin");
+    const response = await page.goto("/admin");
+    expect(response?.status()).toBe(200);
+    expect(response?.headers()["cache-control"]).toContain("no-store");
+    expect(response?.headers()["x-robots-tag"]).toContain("noindex");
+    await expect(page.getByText("Hi Favour.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "View site" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    // Projects (step 8) and the About sections (step 9) are not linked yet.
+    for (const name of [/projects/i, /profile/i, /fact cards/i, /resume/i]) {
+      await expect(page.getByRole("link", { name })).toHaveCount(0);
+    }
+  });
+
+  test("sign-in sends a signed-in admin to admin home", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(context, "admin");
+    await page.goto("/admin/sign-in");
+    await expect(page).toHaveURL(/\/admin$/);
+  });
+
+  test("sign out ends the session", async ({ page, context }) => {
+    await signInAs(context, "admin");
+    await page.goto("/admin");
+    await waitForHydration(page);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+    expect(await supabaseCookies(context)).toEqual([]);
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+  });
+
+  test("7 days without admin use signs Favour out", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(context, "admin", { activityAgeMs: EIGHT_DAYS_MS });
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+    expect(await supabaseCookies(context)).toEqual([]);
+  });
+
+  test("the app writes the session cookies httpOnly", async ({
+    page,
+    context,
+  }) => {
+    // An expired access token makes the proxy refresh the session and write
+    // the cookies itself, replacing the readable ones the test planted.
+    await signInAs(context, "admin", { expiredAccessToken: true });
+    await page.goto("/admin");
+    await expect(page.getByText("Hi Favour.")).toBeVisible();
+    const cookies = await supabaseCookies(context);
+    expect(cookies.length).toBeGreaterThan(0);
+    for (const cookie of cookies) {
+      expect(cookie, cookie.name).toMatchObject({
+        httpOnly: true,
+        sameSite: "Lax",
+        path: "/",
+      });
+    }
+    const activity = (await context.cookies()).find(
+      (cookie) => cookie.name === "admin_activity",
+    );
+    expect(activity).toMatchObject({ httpOnly: true, path: "/admin" });
+    expect(await page.evaluate(() => document.cookie)).not.toMatch(
+      /sb-|admin_activity/,
+    );
+  });
+
+  test("public pages set no cookies, even for a signed-in admin", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(context, "admin");
+    for (const path of ["/", "/about", "/projects", "/privacy"]) {
+      const response = await page.request.get(path);
+      expect(response.status(), path).toBe(200);
+      expect(response.headers()["set-cookie"], path).toBeUndefined();
+    }
+  });
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test.describe(`accessibility, ${colorScheme} theme`, () => {
+    test.use({ colorScheme });
+
+    test("sign-in", async ({ page }, testInfo) => {
+      await page.goto("/admin/sign-in");
+      await expectNoSeriousViolations(
+        page,
+        testInfo,
+        `admin-sign-in-${colorScheme}`,
+      );
+    });
+
+    test("denied", async ({ page }, testInfo) => {
+      await page.goto("/admin/denied");
+      await expectNoSeriousViolations(
+        page,
+        testInfo,
+        `admin-denied-${colorScheme}`,
+      );
+    });
+
+    test("home", async ({ page, context }, testInfo) => {
+      await signInAs(context, "admin");
+      await page.goto("/admin");
+      await expect(page.getByText("Hi Favour.")).toBeVisible();
+      await expectNoSeriousViolations(
+        page,
+        testInfo,
+        `admin-home-${colorScheme}`,
+      );
+    });
+  });
+}
