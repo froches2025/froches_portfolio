@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { authCookieOptions } from "@/lib/auth/cookies";
 import { env } from "@/lib/env";
 
 // Session-aware client for admin pages and server actions (slice 1b). Reading
@@ -12,6 +13,7 @@ export async function createServerSupabase() {
     env.NEXT_PUBLIC_SUPABASE_URL,
     env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     {
+      cookieOptions: authCookieOptions(),
       cookies: {
         getAll() {
           return cookieStore.getAll();
@@ -22,8 +24,8 @@ export async function createServerSupabase() {
               cookieStore.set(name, value, options),
             );
           } catch {
-            // Server Components cannot write cookies. Session refresh happens
-            // where writing is allowed (route handlers and actions, slice 1b).
+            // Server Components cannot write cookies. The proxy refreshes the
+            // session on every /admin request, and server actions can write.
           }
         },
       },

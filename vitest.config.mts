@@ -32,6 +32,9 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
       CRON_SECRET: "test-cron-secret-0123456789abcdef0123",
+      ADMIN_ENABLED: "true",
+      ADMIN_GITHUB_ID: "239020475",
+      ADMIN_SESSION_SECRET: "test-admin-session-secret-0123456789abcdef",
     },
     coverage: {
       provider: "v8",

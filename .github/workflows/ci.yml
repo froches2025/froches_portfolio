@@ -14,11 +14,15 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Not secrets: public values for builds and tests on the runner. No page reads
-  # the database yet, so the Supabase values only need to pass validation.
+  # Not secrets: public values for builds and tests on the runner. Jobs that
+  # start local Supabase replace the placeholder key with its real one.
   NEXT_PUBLIC_SITE_URL: http://localhost:3000
   NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci-placeholder
+  # config.toml enables GitHub sign-in through env() values. CI never reaches
+  # GitHub, so the local Auth server only needs something to start with.
+  SUPABASE_AUTH_EXTERNAL_GITHUB_CLIENT_ID: ci-unused
+  SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET: ci-unused
 
 jobs:
   lint:
@@ -91,6 +95,13 @@ jobs:
       - run: npx supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
       - name: Use the local publishable key
         run: echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(npx supabase status -o json | jq -r .PUBLISHABLE_KEY)" >> "$GITHUB_ENV"
+      # Admin on, with a session secret made for this job only, so no secret
+      # value lives in the repo (FR-5.1, FR-5.3).
+      - name: Configure the admin
+        run: |
+          echo "ADMIN_ENABLED=true" >> "$GITHUB_ENV"
+          echo "ADMIN_GITHUB_ID=239020475" >> "$GITHUB_ENV"
+          echo "ADMIN_SESSION_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       # prebuild writes the case-study slug allowlist from the same database.
       - run: npm run build
       - if: always()
@@ -122,8 +133,28 @@ jobs:
           name: next-build
           path: .next
       - run: test -f .next/BUILD_ID && echo "BUILD_ID $(cat .next/BUILD_ID)"
+      # Admin tests need Auth at run time (sign-in, session checks); public
+      # pages still come prerendered from the build artifact.
+      - run: npx supabase start -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      # The build inlined its own Supabase's key. The CLI's local keys are
+      # fixed defaults, so they should match; fail loudly if they ever do not.
+      - name: Use the local publishable key
+        run: |
+          key=$(npx supabase status -o json | jq -r .PUBLISHABLE_KEY)
+          grep -rqF "$key" .next || { echo "::error::The build used a different local publishable key"; exit 1; }
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key" >> "$GITHUB_ENV"
+      # Admin on, with a session secret made for this job only, so no secret
+      # value lives in the repo (FR-5.1, FR-5.3).
+      - name: Configure the admin
+        run: |
+          echo "ADMIN_ENABLED=true" >> "$GITHUB_ENV"
+          echo "ADMIN_GITHUB_ID=239020475" >> "$GITHUB_ENV"
+          echo "ADMIN_SESSION_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - run: npx playwright install --with-deps chromium webkit
+      # global-setup applies tests/e2e/fixtures/admin-users.sql with psql.
       - run: npm run test:e2e
+      - if: always()
+        run: npx supabase stop --no-backup
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
@@ -145,6 +176,13 @@ jobs:
           name: next-build
           path: .next
       - run: test -f .next/BUILD_ID && echo "BUILD_ID $(cat .next/BUILD_ID)"
+      # Admin on, with a session secret made for this job only, so no secret
+      # value lives in the repo (FR-5.1, FR-5.3).
+      - name: Configure the admin
+        run: |
+          echo "ADMIN_ENABLED=true" >> "$GITHUB_ENV"
+          echo "ADMIN_GITHUB_ID=239020475" >> "$GITHUB_ENV"
+          echo "ADMIN_SESSION_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - name: Start the server and warm it up
         run: |
           npm run start > next-start.log 2>&1 &

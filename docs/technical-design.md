@@ -14,9 +14,11 @@ One Next.js repo (froches2025/froches\_portfolio), rebuilt from scratch on a lon
 .github/workflows/      ci.yml (every PR), keepalive.yml (schedule)
 docs/                   prd.md, technical-design.md, adr/, design/ (screens), design/source/
 supabase/               config.toml, migrations/, seed.sql, tests/ (RLS and policy tests)
-src/app/(public)/       home, projects, projects/[slug], about, guestbook (slice 2)
-src/app/(admin)/admin/  sign-in, dashboard, projects, content, resume, inbox (slice 2)
-src/app/api/            auth callback, resume redirect, revalidate hooks
+src/app/(public)/       home, projects, projects/[slug], about, privacy, guestbook (slice 2); its layout adds the public shell
+src/app/(admin)/admin/  sign-in, denied, home, projects, content, resume, inbox (slice 2); its own layout, no public shell
+src/app/auth/           sign-in (POST) and callback route handlers (slice 1b)
+src/app/api/            resume redirect, distance, keep-alive, revalidate hooks
+src/lib/auth/           admin rule, activity cookie, proxy gate, requireAdmin() (slice 1b)
 src/components/ui/      shadcn/ui primitives
 src/components/motion/  motion presets that honour reduce-motion and low-power mode
 src/components/public/  site sections (hero, project card, slideshow, timeline)
@@ -228,7 +230,8 @@ Only production is indexed: when Vercel builds a preview or development deployme
 | --- | --- | --- | --- | --- |
 | GET /resume | 307 to the current resume in the documents bucket, or 404 while none is uploaded (resume buttons are hidden then). Prerendered from the cached profile, so no database call per visit. Slice 2 adds a download count | Public | FR-4.1, 4.2, 9.2 | 1a |
 | GET /api/distance | Rounded distance from Kigali (nearest 10 km) from Vercel's `x-vercel-ip-latitude` and `x-vercel-ip-longitude` headers; `{ km: null }` without them. `Cache-Control: private, no-store`; stores and logs nothing. The card has three states: far (50 km or more: distance and privacy line), near (under 50: "practically neighbours" and privacy line) and unknown (null: first sentence only). All three are stacked in one grid cell so the card never changes size | Public | FR-3.3 | 1a |
-| GET /auth/callback | Completes GitHub sign-in, then signs out and denies anyone who is not Favour | Public | FR-5.1 | 1b |
+| POST /auth/sign-in | Starts GitHub sign-in with PKCE and answers 303 to Supabase's authorize URL. The return address is built from `NEXT_PUBLIC_SITE_URL`, never the Host header. Posted by a plain form, so it works without JavaScript | Public | FR-5.1 | 1b |
+| GET /auth/callback | Exchanges the code for a session (passing `sb_flow_id` when present), then: Favour's account gets the activity cookie and 303 to /admin; any other account is signed out at once and sent to /admin/denied; no code or a failed exchange goes back to /admin/sign-in; `error_code=signup_disabled` goes to /admin/denied. Takes no `next` parameter, so it cannot redirect elsewhere | Public | FR-5.1 | 1b |
 | POST /api/events | Counts project link clicks sent with sendBeacon; rate-limited | Public | FR-9.2 | 2 |
 | GET /api/cron/keepalive | Runs a tiny query and purges old rate-limit rows. Called by GitHub Actions with a secret bearer token | CRON\_SECRET | NFR-4, NFR-5 | 1a (keep-alive), 2 (purge) |
 
@@ -242,10 +245,13 @@ Host redirects (www and portfolio.froches.tech) are Vercel domain settings, not 
 
 ### Admin pages (dynamic, never cached, noindex)
 
+The admin lives in its own route group with its own layout (no public header, footer or command palette): a centred column, at most 560 px wide on wide screens. Every page reads the request (the session through `requireAdmin()`, which also calls `connection()`, or the `PerRequest` marker on sign-in and denied) inside its own `<Suspense>`, so no admin page is cached: responses carry `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`. The boundary sits in each page, not the admin layout: a client navigation only re-renders below the shared layout, so a layout boundary would not apply and the navigation would block. This way the static part (the header, the copy) shows at once and only the request check streams in. They are kept out of search three ways: robots.txt disallows `/admin`, `next.config.ts` sends `X-Robots-Tag: noindex, nofollow` on `/admin`, `/admin/*` and `/auth/*` on every deployment, and the admin layout sets a robots noindex meta tag. With `ADMIN_ENABLED` off (previews), the proxy answers every admin and `/auth` path with the 404 page.
+
 | Route | Purpose | FRs | Slice |
 | --- | --- | --- | --- |
-| /admin/sign-in | Sign in with GitHub | FR-5.1 | 1b |
-| /admin | Dashboard: drafts, featured order, quick links (slice 2 adds counts) | FR-6.3, 9.3 | 1b |
+| /admin/sign-in | Sign in with GitHub (design AdminSignIn) | FR-5.1 | 1b (step 7) |
+| /admin/denied | Any other account: signed out, nothing changed (design AdminDenied) | FR-5.1 | 1b (step 7) |
+| /admin | Home (design AdminHome). Step 7: greeting, View site and Sign out only; the Work, About page and Resume sections arrive with the screens they link to in steps 8 and 9. Slice 2 adds counts | FR-5.3, 6.3, 9.3 | 1b |
 | /admin/projects | List with publish state, reorder | FR-6.1, 6.3 | 1b |
 | /admin/projects/new, /admin/projects/\[id\] | Project form, images, publish | FR-6.1, 6.2, 6.4, 6.8 | 1b |
 | /admin/projects/\[id\]/preview | Draft shown exactly as the public page would show it | FR-6.1 | 1b |
@@ -257,6 +263,7 @@ Host redirects (www and portfolio.froches.tech) are Vercel domain settings, not 
 
 | Action | Writes | Refreshes tags | FRs | Slice |
 | --- | --- | --- | --- | --- |
+| signOut | Ends this device's session (`scope: "local"`), expires the Supabase and activity cookies, redirects to /admin/sign-in | none | FR-5.3 | 1b (step 7) |
 | saveProject, deleteProject | projects (and image files on delete) | projects, project:\[slug\] | FR-6.1 | 1b |
 | setPublished | projects.is\_published, published\_at | projects, project:\[slug\] | FR-6.1, 2.5 | 1b |
 | reorderProjects, setFeatured, reorderFeatured | sort\_order, is\_featured, featured\_order | projects | FR-6.3, 1.2 | 1b |
@@ -343,14 +350,36 @@ There is one production Supabase project and no cloud dev project. It runs in Ea
 
 These redirects live in Vercel's domain settings, not in next.config (decided 23 Nov), so they apply before the app runs. Checked after launch with `curl -sI https://portfolio.froches.tech/about` and `curl -sI https://www.froches.tech/about`, which must both return 308 with `Location: https://froches.tech/about`.
 
-### Sign-in flow (slice 1b)
+### Sign-in flow (slice 1b, step 7)
 
-1. Favour taps Sign in with GitHub on /admin/sign-in. Supabase Auth runs the GitHub OAuth flow with PKCE.
-2. GitHub returns to Supabase, then to /auth/callback, which sets the session cookie through @supabase/ssr.
-3. The callback compares the GitHub identity's numeric ID with ADMIN\_GITHUB\_ID. Any other account is signed out at once and shown the denied page.
-4. Only /admin and /auth routes run the session-refresh check, so public pages stay static and fast.
-5. Every admin page and server action calls one `requireAdmin()` helper; the database repeats the check through `is_admin()`.
-6. Inactivity limit (FR-5.3): Supabase's own session time-box and inactivity timeout are Pro-plan features, so the app keeps a signed last-activity cookie and signs Favour out after 7 days without admin use.
+1. Favour taps Sign in with GitHub on /admin/sign-in. The button posts a form to `POST /auth/sign-in`, which starts Supabase Auth's GitHub flow with PKCE (the code verifier goes in an httpOnly cookie) and sends the browser to GitHub.
+2. GitHub returns to Supabase, then to `GET /auth/callback`, which exchanges the code and sets the session cookies through @supabase/ssr.
+3. The callback reads the user from the Auth server (`getUser()`) and applies the admin rule: a `github` identity whose provider ID (GoTrue's identity `id`, `auth.identities.provider_id`) equals `ADMIN_GITHUB_ID`. That is the same rule as `is_admin()`. Username, email and `user_metadata` are never consulted (`src/lib/auth/admin.ts`). Any other account is signed out at once and shown /admin/denied. Favour gets a fresh last-activity cookie and lands on /admin.
+4. The proxy runs on `/admin`, `/admin/*` and `/auth/*` only, so public pages stay static and never run it (NFR-4). On `/auth/*` it only checks `ADMIN_ENABLED`; on admin paths it refreshes the session and applies the gate below (`src/lib/auth/admin-gate.ts`, `src/lib/auth/proxy-session.ts`).
+5. Every admin page and server action calls `requireAdmin()` (`src/lib/auth/require-admin.ts`, server-only). It returns 404 with the admin off, sends no session to sign-in, a non-admin to denied, and a missing, forged or expired activity cookie to sign-in. The proxy check is not relied on, because a matcher change can silently drop it. The database repeats the admin rule through `is_admin()`.
+6. Inactivity limit (FR-5.3): Supabase's session time-box and inactivity timeout are Pro-plan features, so the app signs Favour out after 7 days without an admin request. Supabase refresh tokens do not expire on their own, so this cookie is what ends a session.
+7. After Favour's first successful production sign-in, "Allow new users to sign up" is turned off in Supabase (required, decided 2 Dec 2026). Other GitHub accounts then cannot even create an auth user; Supabase returns `error_code=signup_disabled`, which the callback sends to /admin/denied.
+
+Proxy gate on admin paths:
+
+| Situation | Result |
+| --- | --- |
+| `ADMIN_ENABLED` off (previews) | Rewrite to the prerendered 404, status 404 (also for `/auth/*`) |
+| No session, on /admin or any admin page except sign-in and denied | 307 to /admin/sign-in |
+| Session, not Favour | Sign out, clear the cookies, 307 to /admin/denied (or render it when already there) |
+| Favour, activity cookie missing, forged or 7 days old or more | Sign out, clear the cookies, 307 to /admin/sign-in (or render it when already there) |
+| Favour, active | Write a fresh activity cookie; sign-in and denied redirect to /admin |
+
+Signing out (the Sign out button, a non-admin or an expired session) uses `scope: "local"`, so it ends only that device's session. The app also expires every `sb-` cookie itself, because `signOut()` leaves them in place when the Auth server call fails.
+
+Cookies (only someone who signs in gets any; visitors get none, as the privacy page says):
+
+| Cookie | Set by | Attributes | Holds |
+| --- | --- | --- | --- |
+| `sb-<ref>-auth-token` (split into `.0`, `.1` when long) and the PKCE verifier cookies | @supabase/ssr, through `cookieOptions` in every server client | httpOnly, path `/`, SameSite=Lax, Secure when `NEXT_PUBLIC_SITE_URL` is https. The library defaults to httpOnly off for browser clients; nothing reads the session in the browser (decided 2 Dec 2026) | Supabase session |
+| `admin_activity` | Callback and proxy | httpOnly, path `/admin` (never sent with public requests), SameSite=Lax, Secure when the site URL is https, Max-Age 7 days | `<unix ms>.<HMAC-SHA256, base64url>` signed with `ADMIN_SESSION_SECRET`; checked with a timing-safe compare (`src/lib/auth/activity.ts`) |
+
+Secure follows the site URL rather than each request: production is always https, while local and CI e2e runs serve http://localhost, where WebKit drops Secure cookies.
 
 ### Environment variables
 
@@ -363,9 +392,9 @@ Validated at build and start by `src/lib/env.ts`. `NEXT_PUBLIC_SUPABASE_PUBLISHA
 | NEXT\_PUBLIC\_SUPABASE\_URL | No | App | Supabase project URL | 1a |
 | NEXT\_PUBLIC\_SUPABASE\_PUBLISHABLE\_KEY | No | App | Public key; RLS limits it to published data | 1a |
 | CRON\_SECRET | Yes | Keep-alive route, GitHub Actions | Bearer token for /api/cron/keepalive, at least 32 characters. Server-only: read through `src/lib/server-env.ts`, validated at build by next.config.ts | 1a |
-| ADMIN\_ENABLED | No | App | true in local and production, false in previews | 1b |
-| ADMIN\_GITHUB\_ID | No | App | Favour's numeric GitHub user ID (239020475). The database copy lives in `private.settings`, set by migration; both must match | 1b |
-| ADMIN\_SESSION\_SECRET | Yes | App | Signs the last-activity cookie | 1b |
+| ADMIN\_ENABLED | No | App, proxy | `true` in local and production; `false` or unset in previews. Unset means off, so a deployment that forgets it has no admin. When `true`, the next two are required | 1b |
+| ADMIN\_GITHUB\_ID | No | App, proxy | Favour's numeric GitHub user ID (239020475), digits only. The database copy lives in `private.settings`, set by migration; both must match | 1b |
+| ADMIN\_SESSION\_SECRET | Yes | App, proxy | Signs the last-activity cookie, at least 32 characters (`openssl rand -hex 32`). Production in Vercel (sensitive); CI makes a new one per job | 1b |
 | VERCEL\_DEPLOY\_HOOK\_URL | Yes | Server-only code | Rebuilds the site when a project with a new slug is published (section 5). Vercel env only | 1b |
 | SUPABASE\_SECRET\_KEY | Yes | Local upload script (step 4), then server-only code | Step 4: uploads the resume and certificates from Favour's machine, read only from a git-ignored local file, never set in Vercel or CI. Slice 2: inserts visitor submissions and counts after the bot check | 1a (local only), 2 |
 | RATE\_LIMIT\_SALT | Yes | Server-only code | Salt for the one-way IP hash | 2 |
@@ -375,7 +404,18 @@ Validated at build and start by `src/lib/env.ts`. `NEXT_PUBLIC_SUPABASE_PUBLISHA
 | NEXT\_PUBLIC\_TURNSTILE\_SITE\_KEY | No | App | Turnstile widget | 2 |
 | TURNSTILE\_SECRET\_KEY | Yes | Server-only code | Verifies Turnstile tokens | 2 |
 
-GitHub Actions secrets: KEEPALIVE\_URL and CRON\_SECRET. The GitHub OAuth client ID and secret are stored in Supabase's auth provider settings, never in the repo. Allowed redirect URLs: http://localhost:3000 and https://froches.tech.
+GitHub Actions secrets: KEEPALIVE\_URL and CRON\_SECRET. The GitHub OAuth client ID and secret are stored in Supabase's auth provider settings, never in the repo.
+
+### Admin sign-in setup (Favour runs these; decided 2 Dec 2026)
+
+There are two GitHub OAuth apps, because GitHub allows one callback URL per app:
+
+| App | Homepage | Authorization callback URL | Keys live in |
+| --- | --- | --- | --- |
+| Production | https://froches.tech | https://vkkygdflseadsodyqdbz.supabase.co/auth/v1/callback | Supabase dashboard, Authentication, Sign In / Providers, GitHub |
+| Dev | http://localhost:3000 | http://127.0.0.1:54321/auth/v1/callback | Git-ignored `supabase/.env` (`SUPABASE_AUTH_EXTERNAL_GITHUB_CLIENT_ID`, `SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET`), read by `[auth.external.github]` in `supabase/config.toml` |
+
+Production Supabase, Authentication, URL Configuration: Site URL `https://froches.tech`; Redirect URLs exactly `https://froches.tech/auth/callback` and nothing else. Local sign-in uses the dev app and local Supabase, whose `config.toml` allows `http://localhost:3000/auth/callback` and `http://127.0.0.1:3000/auth/callback`. Previews need no redirect URL because their admin is off. The Email provider is turned off in production, so no one can create a password account. After Favour's first successful sign-in, "Allow new users to sign up" is turned off (required). Vercel Production gets `ADMIN_ENABLED=true`, `ADMIN_GITHUB_ID=239020475` and `ADMIN_SESSION_SECRET`; Preview gets `ADMIN_ENABLED=false` or nothing.
 
 ### Production setup (Favour runs these; Claude Code runs no remote command)
 
@@ -406,9 +446,10 @@ Every PR to v2 or main must pass five gates: code checks, unit and component tes
 | End-to-end | Playwright, desktop Chromium and a mobile WebKit profile | Home to case study and back keeps scroll position; resume and old resume URL redirect; draft slug gives 404; command palette; full run with reduce-motion on; SEO (`tests/e2e/seo.spec.ts`): on every public page the title, description, canonical, one Open Graph image that returns a PNG, a matching Twitter card, home JSON-LD, robots.txt and sitemap.xml contents, no `X-Robots-Tag` on a non-Vercel build, an unknown slug's share image is 404, and the footer's privacy link | 1a |
 | Accessibility | @axe-core/playwright on every public page | No serious or critical violations | 1a |
 | Performance | Lighthouse CI, mobile preset, on /, /projects and one case study | Performance 90+, accessibility, best practices and SEO 100 | 1a |
-| Admin journeys | Playwright with a seeded test admin (local and CI only) | Sign-in gate, denied non-admin, create draft, preview, publish, page refreshes, reorder, image alt required, resume upload | 1b |
+| Admin journeys | Playwright against local Supabase with e2e test accounts (local and CI only) | Step 7 (`tests/e2e/admin.spec.ts`): signed out goes to sign-in with a 307; another GitHub account and an email account are signed out and shown the denied page; sign-out; 7-day expiry; a signed-in admin skips sign-in; `no-store` and `noindex` on every admin response; the app writes the session cookies httpOnly; public pages set no cookie even for a signed-in admin; axe on sign-in, denied and home in light and dark. Later steps: create draft, preview, publish, page refreshes, reorder, image alt required, resume upload | 1b |
+| Admin unit tests | Vitest, with the real @supabase/ssr client against a stubbed Auth server | `isAdminUser`, the activity cookie (signing, tampering, the 7-day edge, clock skew), every row of the proxy gate, `requireAdmin()` (admin, another GitHub user, an email user, no session, expired, admin off), the sign-in and callback routes (PKCE, httpOnly cookies, non-admin sign-out, `signup_disabled`, no open redirect), sign-out, the admin env rules | 1b |
 
-CI cannot complete a real GitHub OAuth sign-in. Local Supabase therefore seeds a test user with a GitHub identity whose ID matches ADMIN\_GITHUB\_ID in CI. This exists only in local and CI configs, never in production.
+CI cannot complete a real GitHub OAuth sign-in. Before each e2e run, `tests/e2e/global-setup.ts` loads `tests/e2e/fixtures/admin-users.sql` into local Supabase with `psql`, refusing any host but 127.0.0.1 or localhost. The fixture holds three password accounts: Favour's test twin with the GitHub identity 239020475, another GitHub account and an email-only account. It is not a migration and not in `seed.sql`, so `db push --include-seed` never sends it to production. Each test signs in afresh with `signInWithPassword` through @supabase/ssr on an in-memory cookie jar, then gives the browser exactly those cookies plus a signed activity cookie (`tests/e2e/admin-session.ts`). No test-only code ships in the app. The real GitHub round trip is covered by the unit tests and a manual sign-in with the dev OAuth app. Local `config.toml` raises `sign_in_sign_ups` to 300 per five minutes so these sign-ins never hit the rate limit.
 
 Coverage target: 80% of lines in src/lib, enforced by Vitest's coverage threshold from step 2. Visual design is checked by people, not by snapshot tests.
 
@@ -423,7 +464,7 @@ Runs on pull requests to v2 and main and on pushes to them. Each job is named af
 | `commitlint` |  | Pull requests only: every commit in the PR, then the PR title. The title becomes the commit on v2 and main because PRs are squash-merged. It is passed to commitlint through an environment variable, never inlined in the script, so a crafted title cannot inject shell commands |
 | `unit` |  | Vitest unit and component tests with coverage; fails below 80% of lines in src/lib |
 | `build` |  | Starts local Supabase (Postgres, Auth, Storage, Kong, PostgREST), uses its publishable key, then `npm run build`: the prebuild writes the slug allowlist and the pages prerender from the seeded database. Then `scripts/check-prerendered.mjs` fails the job unless every public page, the sitemap, robots and every share image (one per published slug) was prerendered. Uploads `.next/` (without its cache) as an artifact; `include-hidden-files` is set because upload-artifact skips hidden folders by default |
-| `e2e` | `build` | Downloads the build into `.next/`, then Playwright with axe on desktop Chromium and mobile WebKit, on every page in light and dark, with and without reduced motion. There is no database in this job, so the unknown-slug tests prove those 404s make no query, and the SEO tests prove every page and share image is served from build output |
+| `e2e` | `build` | Downloads the build into `.next/`, then Playwright with axe on desktop Chromium and mobile WebKit, on every page in light and dark, with and without reduced motion. Since step 7 the job starts local Supabase (without Studio and the other unused services), checks that its publishable key is the one the build inlined, sets the admin variables with a new session secret, and runs the admin journeys through `global-setup`. Public pages still come from the build output: the unknown-slug and SEO tests prove those 404s, pages and share images are served from the build, not the database |
 | `lighthouse` | `build` | Downloads the build into `.next/`, starts `next start`, sends one warm-up request to each audited URL, then Lighthouse CI on `/`, `/projects/aidready` and `/about`, mobile preset, 5 runs each (with 3, two slow runner warm-ups could sink the median; see PR #6). Performance 90+ on the median run (`median-run`); accessibility, best practices and SEO 100 on every run (`pessimistic`, the worst run). Each run's scores go to the job log and summary, and the reports are uploaded on every run |
 | `database` |  | `supabase start` with only Postgres, Auth and Storage (their schemas are under test): applies every migration and loads the seed, then `supabase test db` runs the pgTAP files in `supabase/tests/` |
 

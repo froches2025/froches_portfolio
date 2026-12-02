@@ -24,6 +24,11 @@
   --accent-fill: #e9a93b;
   --on-accent: #15231e;
   --contour: #bcc9c1;
+  /* Admin status colours (docs/design/source/admin): errors and confirmations. */
+  --danger: #b42318;
+  --danger-bg: #fdecea;
+  --ok-text: #1e6b47;
+  --ok-bg: #e3f1e8;
   /* The design's marigold ring is 1.86:1 on the light ground; WCAG 1.4.11 needs
      3:1, so light mode rings in accent text (5.35:1). Dark keeps marigold (9.22:1). */
   --focus-ring: var(--accent-text);
@@ -40,6 +45,10 @@
     --accent-fill: #f2b544;
     --on-accent: #10201b;
     --contour: #2d4b42;
+    --danger: #ff9b8f;
+    --danger-bg: #3a1f1c;
+    --ok-text: #8fd6ae;
+    --ok-bg: #173a2b;
     --focus-ring: var(--accent-fill);
   }
 }
@@ -56,6 +65,10 @@
   --color-accent-fill: var(--accent-fill);
   --color-on-accent: var(--on-accent);
   --color-contour: var(--contour);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-ok-text: var(--ok-text);
+  --color-ok-bg: var(--ok-bg);
 
   /* shadcn's semantic names, pointed at our tokens so future components match. */
   --color-background: var(--ground);

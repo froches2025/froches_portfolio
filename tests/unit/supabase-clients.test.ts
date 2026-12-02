@@ -67,6 +67,19 @@ describe("Supabase clients", () => {
     expect(cookieStore.set).toHaveBeenCalledWith("sb", "token", { path: "/" });
   });
 
+  it("server client writes the auth cookies httpOnly and Lax", async () => {
+    await createServerSupabase();
+    const options = createServerClient.mock.calls[0][2] as {
+      cookieOptions: object;
+    };
+    expect(options.cookieOptions).toEqual({
+      path: "/",
+      sameSite: "lax",
+      httpOnly: true,
+      secure: false,
+    });
+  });
+
   it("server client ignores cookie writes where Next.js forbids them", async () => {
     await createServerSupabase();
     const options = createServerClient.mock.calls[0][2] as CookieOptions;
