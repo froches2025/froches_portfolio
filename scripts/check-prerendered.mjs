@@ -35,8 +35,12 @@ const missing = expected.filter((route) => !prerendered.has(route));
 // FR-5.2: the admin and its sign-in routes must never have a static shell,
 // or a CDN can cache it (Vercel did, with "public, max-age=0"). Cache
 // Components still lists them, but with an empty response that is rendered
-// per request; anything else fails.
-const adminShells = Object.entries(manifest.routes)
+// per request; anything else fails. Dynamic routes (/admin/projects/[id])
+// are checked too, since their fallback shell could be cached the same way.
+const adminShells = [
+  ...Object.entries(manifest.routes),
+  ...Object.entries(manifest.dynamicRoutes ?? {}),
+]
   .filter(([route]) => /^\/(admin|auth)(\/|$)/.test(route))
   .filter(([, entry]) => entry.response !== "empty" || entry.htmlSize > 0)
   .map(
