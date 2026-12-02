@@ -13,6 +13,13 @@ export const metadata: Metadata = {
   alternates: { canonical: null },
 };
 
+// Admin pages may block a navigation: each one checks the request (session
+// or connection()) before it has anything to show, by design (FR-5.2). This
+// opts the admin, and only the admin, out of Cache Components' dev-time
+// instant-navigation check (route-segment-config/instant.md); public pages
+// keep it.
+export const instant = false;
+
 // Phone first (FR-6.7); on wide screens the same screens sit in a centred column.
 export default function AdminLayout({
   children,
