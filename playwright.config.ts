@@ -15,8 +15,27 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   projects: [
-    { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile-webkit", use: { ...devices["iPhone 15"] } },
+    {
+      name: "desktop-chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: /admin-content\.spec\.ts/,
+    },
+    {
+      name: "mobile-webkit",
+      use: { ...devices["iPhone 15"] },
+      testIgnore: /admin-content\.spec\.ts/,
+    },
+    // Admin journeys that write content (step 8). They run after the public
+    // tests finish, one at a time, so a draft or a reorder never changes a
+    // page another test is reading. Each journey sets its own viewport
+    // (360 px phone and desktop).
+    {
+      name: "admin-content",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /admin-content\.spec\.ts/,
+      dependencies: ["desktop-chromium", "mobile-webkit"],
+      fullyParallel: false,
+    },
   ],
   // Tests run against the production build, so `npm run build` must run first.
   webServer: {

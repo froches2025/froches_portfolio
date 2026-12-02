@@ -6,6 +6,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useRef,
   useEffect,
   useState,
   type ComponentProps,
@@ -16,10 +17,11 @@ import { ConfirmDialog } from "./confirm-dialog";
 // covered while the form is dirty:
 // - links inside the app use GuardedLink, whose onNavigate cancels the
 //   client navigation and asks;
-// - the browser's back button: the guard catches the history pop before the
-//   router does, steps forward again and asks; "Leave" then goes back;
+// - the browser's back button: see the history entry below;
 // - reload, close and typed addresses get the browser's own beforeunload
 //   prompt (browsers allow no custom text there).
+
+const GUARD_KEY = "__adminUnsavedGuard";
 
 type Guard = { leave: (go: () => void) => void; dirty: boolean };
 const GuardContext = createContext<Guard>({
@@ -60,30 +62,46 @@ export function UnsavedGuard({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty]);
 
+  const dirtyRef = useRef(dirty);
   useEffect(() => {
-    if (!dirty) return;
-    // Runs before Next.js's own popstate listener (capture listeners fire
-    // first at the target), so Back can be undone before the router moves.
-    let restoring = false;
+    dirtyRef.current = dirty;
+  }, [dirty]);
+
+  // The back button. Chromium runs Next.js's popstate listener before any of
+  // ours (even a capture listener), so the router cannot be stopped. Instead
+  // the screen keeps one extra history entry for its own URL: Back only lands
+  // on this same page. Then, with unsaved changes, the entry is restored and
+  // Favour is asked; without them, the guard steps back once more at once.
+  useEffect(() => {
+    const url = window.location.href;
+    const pushGuard = () =>
+      window.history.pushState(
+        { ...window.history.state, [GUARD_KEY]: true },
+        "",
+        url,
+      );
+    if (!window.history.state?.[GUARD_KEY]) pushGuard();
+
     let leaving = false;
-    const onPopState = (event: PopStateEvent) => {
-      if (leaving) return;
-      event.stopImmediatePropagation();
-      if (restoring) {
-        restoring = false;
-        return;
-      }
-      restoring = true;
-      window.history.forward();
-      setPending(() => () => {
+    const onPopState = () => {
+      // Another page, or forward onto the guard entry: nothing to do.
+      if (leaving || window.location.href !== url) return;
+      if (window.history.state?.[GUARD_KEY]) return;
+      if (dirtyRef.current) {
+        pushGuard();
+        // Leaving steps over the restored guard entry and this page's own.
+        setPending(() => () => {
+          leaving = true;
+          window.history.go(-2);
+        });
+      } else {
         leaving = true;
         window.history.back();
-      });
+      }
     };
-    window.addEventListener("popstate", onPopState, { capture: true });
-    return () =>
-      window.removeEventListener("popstate", onPopState, { capture: true });
-  }, [dirty]);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   return (
     <GuardContext.Provider value={{ leave, dirty }}>

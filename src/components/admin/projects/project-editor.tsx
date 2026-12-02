@@ -114,6 +114,16 @@ export function ProjectEditor({
   const [saving, startSaving] = useTransition();
   const [toast, showToast] = useToast();
   const formRef = useRef<HTMLFormElement>(null);
+  // Set when a save comes back with field errors; the effect below moves
+  // focus once React has marked the fields (a transition can commit late).
+  const focusFirstError = useRef(false);
+  useEffect(() => {
+    if (!focusFirstError.current) return;
+    focusFirstError.current = false;
+    formRef.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus();
+  }, [errors]);
 
   const dirty = useMemo(
     () => JSON.stringify(values) !== JSON.stringify(baseline),
@@ -193,12 +203,7 @@ export function ProjectEditor({
         }
         setErrors(fields);
         if (result.error) showToast({ kind: "error", message: result.error });
-        // Let React mark the fields, then take Favour to the first problem.
-        requestAnimationFrame(() =>
-          formRef.current
-            ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-            ?.focus(),
-        );
+        focusFirstError.current = Object.keys(fields).length > 0;
         return;
       }
       setErrors({});

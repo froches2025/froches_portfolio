@@ -9,6 +9,10 @@
 
 begin;
 
+-- Projects an earlier, interrupted run of admin-content.spec.ts left behind
+-- (their slugs start with "e2e-"); image rows go with them.
+delete from public.projects where slug like 'e2e-%';
+
 delete from auth.users where email like '%@e2e.test';
 -- A real local GitHub sign-in (README, "Admin sign-in locally") holds the same
 -- identity, and Supabase allows each GitHub ID once. Remove that local user

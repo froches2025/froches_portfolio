@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   createImageUpload,
   discardUploads,
@@ -154,6 +154,15 @@ export function ImagesEditor({
   const replaceInput = useRef<HTMLInputElement>(null);
   const replaceKey = useRef<string | null>(null);
   const listRef = useRef<HTMLOListElement>(null);
+  // Moves focus to the first missing alt text once React has marked it.
+  const focusFirstError = useRef(false);
+  useEffect(() => {
+    if (!focusFirstError.current) return;
+    focusFirstError.current = false;
+    listRef.current
+      ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus();
+  }, [errors]);
   // Files uploaded on this screen but not saved yet, removed if Favour leaves.
   const uploaded = useRef(new Set<string>());
 
@@ -235,11 +244,7 @@ export function ImagesEditor({
     });
     setErrors(missing);
     if (Object.keys(missing).length > 0) {
-      requestAnimationFrame(() =>
-        listRef.current
-          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstError.current = true;
       return;
     }
     showToast(null);
@@ -263,6 +268,7 @@ export function ImagesEditor({
             fields[index] = message;
         }
         setErrors(fields);
+        focusFirstError.current = Object.keys(fields).length > 0;
         showToast({ kind: "error", message: result.error ?? TOAST.saveFailed });
         return;
       }
