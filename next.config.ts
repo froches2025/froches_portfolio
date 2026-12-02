@@ -20,9 +20,16 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [storagePattern],
   },
-  // Previews send noindex so only production is indexed (FR-10.2).
+  // Previews send noindex so only production is indexed (FR-10.2). The admin
+  // and its sign-in routes are never indexed on any deployment (FR-5.2).
   async headers() {
-    return robotsHeaders(serverEnv.VERCEL_ENV);
+    const noindex = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
+    return [
+      ...robotsHeaders(serverEnv.VERCEL_ENV),
+      { source: "/admin", headers: noindex },
+      { source: "/admin/:path*", headers: noindex },
+      { source: "/auth/:path*", headers: noindex },
+    ];
   },
   async redirects() {
     return [

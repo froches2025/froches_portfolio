@@ -64,6 +64,7 @@ describe("parseServerEnv", () => {
     const secret = "a".repeat(32);
     expect(parseServerEnv({ CRON_SECRET: secret })).toEqual({
       CRON_SECRET: secret,
+      ADMIN_ENABLED: false,
     });
   });
 
@@ -81,6 +82,66 @@ describe("parseServerEnv", () => {
     }
     expect(message).toMatch(/CRON_SECRET/);
     expect(message).not.toContain(secret);
+  });
+});
+
+describe("parseServerEnv admin variables (FR-5.1, FR-5.3)", () => {
+  const CRON_SECRET = "a".repeat(32);
+  const admin = {
+    CRON_SECRET,
+    ADMIN_ENABLED: "true",
+    ADMIN_GITHUB_ID: "239020475",
+    ADMIN_SESSION_SECRET: "b".repeat(32),
+  };
+
+  it("keeps the admin off when ADMIN_ENABLED is unset (previews)", () => {
+    expect(parseServerEnv({ CRON_SECRET }).ADMIN_ENABLED).toBe(false);
+  });
+
+  it("accepts ADMIN_ENABLED=false without the other admin variables", () => {
+    expect(
+      parseServerEnv({ CRON_SECRET, ADMIN_ENABLED: "false" }).ADMIN_ENABLED,
+    ).toBe(false);
+  });
+
+  it("accepts a complete admin configuration", () => {
+    expect(parseServerEnv(admin)).toMatchObject({
+      ADMIN_ENABLED: true,
+      ADMIN_GITHUB_ID: "239020475",
+    });
+  });
+
+  it.each(["ADMIN_GITHUB_ID", "ADMIN_SESSION_SECRET"])(
+    "requires %s when the admin is on",
+    (name) => {
+      expect(() => parseServerEnv({ ...admin, [name]: undefined })).toThrow(
+        new RegExp(`${name}: is required when ADMIN_ENABLED is true`),
+      );
+    },
+  );
+
+  it("rejects a GitHub username in place of the numeric ID", () => {
+    expect(() =>
+      parseServerEnv({ ...admin, ADMIN_GITHUB_ID: "froches2025" }),
+    ).toThrow(/ADMIN_GITHUB_ID/);
+  });
+
+  it("rejects a short session secret without printing it", () => {
+    const secret = "too-short-secret";
+    expect(() =>
+      parseServerEnv({ ...admin, ADMIN_SESSION_SECRET: secret }),
+    ).toThrow(/ADMIN_SESSION_SECRET/);
+    try {
+      parseServerEnv({ ...admin, ADMIN_SESSION_SECRET: secret });
+    } catch (error) {
+      expect((error as Error).message).not.toContain(secret);
+    }
+  });
+
+  it("rejects anything but true or false for ADMIN_ENABLED", () => {
+    expect(() => parseServerEnv({ ...admin, ADMIN_ENABLED: "yes" })).toThrow(
+      /ADMIN_ENABLED/,
+    );
   });
 });
 

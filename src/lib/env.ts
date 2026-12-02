@@ -18,12 +18,38 @@ const publicSchema = z.object({
     ),
 });
 
-const serverSchema = z.object({
-  CRON_SECRET: z.string().min(32),
-  // Set by Vercel for each deployment, absent locally and in CI. Decides
-  // whether the build sends noindex (src/lib/seo/indexing.ts).
-  VERCEL_ENV: z.enum(["production", "preview", "development"]).optional(),
-});
+const serverSchema = z
+  .object({
+    CRON_SECRET: z.string().min(32),
+    // Set by Vercel for each deployment, absent locally and in CI. Decides
+    // whether the build sends noindex (src/lib/seo/indexing.ts).
+    VERCEL_ENV: z.enum(["production", "preview", "development"]).optional(),
+    // Off unless set to "true", so a deployment that forgets it (a preview)
+    // has no admin and can never write to production (technical-design 6).
+    ADMIN_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+    // Favour's numeric GitHub user ID. Usernames can change; this cannot.
+    ADMIN_GITHUB_ID: z
+      .string()
+      .regex(/^\d+$/, "must be a numeric GitHub user ID")
+      .optional(),
+    // Signs the last-activity cookie (FR-5.3).
+    ADMIN_SESSION_SECRET: z.string().min(32).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.ADMIN_ENABLED) return;
+    for (const key of ["ADMIN_GITHUB_ID", "ADMIN_SESSION_SECRET"] as const) {
+      if (!value[key]) {
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: "is required when ADMIN_ENABLED is true",
+        });
+      }
+    }
+  });
 
 export type Env = z.infer<typeof publicSchema>;
 export type ServerEnv = z.infer<typeof serverSchema>;
