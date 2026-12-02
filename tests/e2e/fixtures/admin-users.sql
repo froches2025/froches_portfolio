@@ -10,6 +10,14 @@
 begin;
 
 delete from auth.users where email like '%@e2e.test';
+-- A real local GitHub sign-in (README, "Admin sign-in locally") holds the same
+-- identity, and Supabase allows each GitHub ID once. Remove that local user
+-- too; the next local sign-in recreates it.
+delete from auth.users
+where id in (
+  select user_id from auth.identities
+  where provider = 'github' and provider_id in ('239020475', '100000001')
+);
 
 create temporary table e2e_accounts (
   id uuid,

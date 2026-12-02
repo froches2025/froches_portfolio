@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 // A missing or malformed variable fails `next build`: importing env.ts checks
 // the public variables, and parseServerEnv checks the server-only secrets.
 import { env, parseServerEnv } from "./src/lib/env";
-import { robotsHeaders } from "./src/lib/seo/indexing";
+import { adminHeaders, robotsHeaders } from "./src/lib/seo/indexing";
 
 const serverEnv = parseServerEnv(process.env);
 
@@ -21,15 +21,9 @@ const nextConfig: NextConfig = {
     remotePatterns: [storagePattern],
   },
   // Previews send noindex so only production is indexed (FR-10.2). The admin
-  // and its sign-in routes are never indexed on any deployment (FR-5.2).
+  // and its sign-in routes are never indexed or cached anywhere (FR-5.2).
   async headers() {
-    const noindex = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
-    return [
-      ...robotsHeaders(serverEnv.VERCEL_ENV),
-      { source: "/admin", headers: noindex },
-      { source: "/admin/:path*", headers: noindex },
-      { source: "/auth/:path*", headers: noindex },
-    ];
+    return [...robotsHeaders(serverEnv.VERCEL_ENV), ...adminHeaders()];
   },
   async redirects() {
     return [

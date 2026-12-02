@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousViolations, waitForHydration } from "./axe";
 import { signInAs, supabaseCookies } from "./admin-session";
 
@@ -7,6 +7,17 @@ import { signInAs, supabaseCookies } from "./admin-session";
 // so the callback is covered by tests/unit/auth-routes.test.ts.
 
 const EIGHT_DAYS_MS = 8 * 86_400_000;
+
+// After a session ends, /admin must answer 307 to sign-in for this browser's
+// cookies. Asked without following the redirect: when the page already shows
+// /admin/sign-in, WebKit sometimes reports a redirect back to that same URL as
+// an interrupted navigation (seen 2 in 20 runs), though the server's answer
+// is correct.
+async function expectAdminRedirectsToSignIn(page: Page) {
+  const response = await page.request.get("/admin", { maxRedirects: 0 });
+  expect(response.status()).toBe(307);
+  expect(response.headers()["location"]).toMatch(/\/admin\/sign-in$/);
+}
 
 test.describe("signed out", () => {
   test("the admin sends you to sign-in with a 307", async ({ page }) => {
@@ -64,8 +75,12 @@ for (const account of ["other-github", "email-only"] as const) {
       .getByRole("link", { name: "Try another GitHub account" })
       .click();
     await expect(page).toHaveURL(/\/admin\/sign-in$/);
-    await page.goto("/admin");
-    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+    // The URL changes before the page arrives (admin navigations wait for the
+    // request); a goto before then interrupts it in WebKit.
+    await expect(
+      page.getByRole("button", { name: "Sign in with GitHub" }),
+    ).toBeVisible();
+    await expectAdminRedirectsToSignIn(page);
   });
 }
 
@@ -107,8 +122,7 @@ test.describe("signed in as Favour", () => {
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/admin\/sign-in$/);
     expect(await supabaseCookies(context)).toEqual([]);
-    await page.goto("/admin");
-    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+    await expectAdminRedirectsToSignIn(page);
   });
 
   test("7 days without admin use signs Favour out", async ({

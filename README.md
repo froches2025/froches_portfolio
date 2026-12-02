@@ -65,7 +65,7 @@ Built with Next.js 16 (App Router), React 19, TypeScript in strict mode, Tailwin
 
 Open http://localhost:3000/admin/sign-in and sign in with GitHub through the dev OAuth app. Only the GitHub account whose user ID is `ADMIN_GITHUB_ID` gets in; any other account lands on the denied page, signed out. A session ends after 7 days without an admin visit.
 
-The admin end-to-end tests do not use GitHub. Before each run, `tests/e2e/global-setup.ts` uses `psql` to load test accounts with passwords into local Supabase (`tests/e2e/fixtures/admin-users.sql`). It refuses any database that is not on `127.0.0.1` or `localhost`. So `npm run test:e2e` needs `npm run db:start`, the `psql` client (`sudo apt install postgresql-client`), and the `ADMIN_*` values above in `.env.local`.
+The admin end-to-end tests do not use GitHub. Before each run, `tests/e2e/global-setup.ts` uses `psql` to load test accounts with passwords into local Supabase (`tests/e2e/fixtures/admin-users.sql`). It refuses any database that is not on `127.0.0.1` or `localhost`. It also removes your own local account if you signed in with GitHub locally, because Supabase allows each GitHub ID once; sign in again afterwards. So `npm run test:e2e` needs `npm run db:start`, the `psql` client (`sudo apt install postgresql-client`), and the `ADMIN_*` values above in `.env.local`.
 
 ## Scripts
 
