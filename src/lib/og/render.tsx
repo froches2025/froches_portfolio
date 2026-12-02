@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import {
@@ -20,25 +20,24 @@ export { SHARE_IMAGE_SIZE, SHARE_IMAGE_TYPE } from "./constants";
 
 // Static Schibsted Grotesk weights (SIL OFL, see fonts/OFL.txt): the renderer
 // needs TTF files, and committing them keeps the build off the network.
-// Read once at module load, as in the installed opengraph-image guide: file
-// reads during a render count as uncached I/O under Cache Components and
-// would make the image route dynamic instead of prerendered.
-async function loadFonts() {
+// Read synchronously, once, at module load (as in the installed caching
+// guide's module-scope example). An async read was still pending when the
+// first share image in a build worker rendered; Cache Components counts that
+// as uncached I/O and left the image dynamic instead of prerendered, which
+// clean builds showed once the admin pages changed how work was spread
+// across workers (2 Dec 2026).
+function loadFonts() {
   const dir = join(process.cwd(), "src/lib/og/fonts");
-  const [medium, extraBold] = await Promise.all([
-    readFile(join(dir, "SchibstedGrotesk-500.ttf")),
-    readFile(join(dir, "SchibstedGrotesk-800.ttf")),
-  ]);
   return [
     {
       name: "Schibsted Grotesk",
-      data: medium,
+      data: readFileSync(join(dir, "SchibstedGrotesk-500.ttf")),
       weight: 500 as const,
       style: "normal" as const,
     },
     {
       name: "Schibsted Grotesk",
-      data: extraBold,
+      data: readFileSync(join(dir, "SchibstedGrotesk-800.ttf")),
       weight: 800 as const,
       style: "normal" as const,
     },
@@ -128,6 +127,6 @@ export async function renderShareImage({
         ) : null}
       </div>
     </div>,
-    { ...SHARE_IMAGE_SIZE, fonts: await fonts },
+    { ...SHARE_IMAGE_SIZE, fonts },
   );
 }
