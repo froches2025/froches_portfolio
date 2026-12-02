@@ -1,3 +1,4 @@
+import { MotionPreferenceProvider } from "@/components/motion/motion-preference";
 import { LazyCommandPalette } from "@/components/public/lazy-command-palette";
 import { PaletteProvider } from "@/components/public/palette-provider";
 import { SiteFooter } from "@/components/public/site-footer";
@@ -20,7 +21,13 @@ export async function PublicShell({ children }: { children: React.ReactNode }) {
     getPublishedProjects(),
   ]);
 
+  // MotionPreferenceProvider wraps the palette in the same segment, as it did
+  // in the root layout: child effects run first, so by the time it sets
+  // data-motion on <html> the Ctrl K listener is attached. The e2e tests use
+  // data-motion as their "interactive" signal; with the provider in the root
+  // layout, the (public) segment could hydrate later and Ctrl K went unheard.
   return (
+    <MotionPreferenceProvider>
     <PaletteProvider>
       <SkipLink />
       <SiteHeader resumeHref={hasResume(profile) ? RESUME_HREF : undefined} />
@@ -30,5 +37,6 @@ export async function PublicShell({ children }: { children: React.ReactNode }) {
       <SiteFooter links={socialLinks(profile)} />
       <LazyCommandPalette items={paletteItems(profile, projects)} />
     </PaletteProvider>
+    </MotionPreferenceProvider>
   );
 }

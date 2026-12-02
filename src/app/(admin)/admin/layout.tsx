@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { MotionPreferenceProvider } from "@/components/motion/motion-preference";
 import { SkipLink } from "@/components/public/skip-link";
 
 // FR-5.2: never indexed (next.config.ts also sends X-Robots-Tag) and never
@@ -16,10 +17,14 @@ export const metadata: Metadata = {
 export default function AdminLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // Its own MotionPreferenceProvider marks low-power devices, so the CSS
+  // press states switch off there too (src/styles/motion.css).
   return (
-    <div className="relative isolate mx-auto flex w-full max-w-[560px] flex-1 flex-col">
-      <SkipLink />
-      <Suspense fallback={null}>{children}</Suspense>
-    </div>
+    <MotionPreferenceProvider>
+      <div className="relative isolate mx-auto flex w-full max-w-[560px] flex-1 flex-col">
+        <SkipLink />
+        <Suspense fallback={null}>{children}</Suspense>
+      </div>
+    </MotionPreferenceProvider>
   );
 }

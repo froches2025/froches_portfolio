@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { MotionPreferenceProvider } from "@/components/motion/motion-preference";
 import { env } from "@/lib/env";
 import { pageMetadata, SITE_NAME } from "@/lib/seo/metadata";
 import { schibsted } from "./fonts";
@@ -18,7 +17,8 @@ export const metadata: Metadata = {
 };
 
 // Only what every page shares. The public shell is in (public)/layout.tsx
-// and the admin chrome in (admin)/admin/layout.tsx.
+// and the admin chrome in (admin)/admin/layout.tsx. Each of those mounts its
+// own MotionPreferenceProvider (see PublicShell for why).
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -26,9 +26,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={schibsted.variable}>
-      <body className="flex min-h-dvh flex-col">
-        <MotionPreferenceProvider>{children}</MotionPreferenceProvider>
-      </body>
+      <body className="flex min-h-dvh flex-col">{children}</body>
     </html>
   );
 }
