@@ -26,31 +26,46 @@ Built with Next.js 16 (App Router), React 19, TypeScript in strict mode, Tailwin
    npm ci
    ```
 
-3. Start the local database. It runs in Docker (Docker Desktop with WSL integration, or Docker Engine in WSL), applies every migration in `supabase/migrations/` and loads `supabase/seed.sql`. The first start downloads several GB of images.
+3. Give local Supabase its GitHub sign-in keys. Create a separate dev GitHub OAuth app (GitHub, Settings, Developer settings, OAuth Apps, New OAuth App) with homepage `http://localhost:3000` and callback URL `http://127.0.0.1:54321/auth/v1/callback`, then put its client ID and a new client secret in the git-ignored `supabase/.env`:
+
+   ```bash
+   SUPABASE_AUTH_EXTERNAL_GITHUB_CLIENT_ID=<dev app client ID>
+   SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET=<dev app client secret>
+   ```
+
+   The production OAuth app is a different one (technical design section 6).
+
+4. Start the local database. It runs in Docker (Docker Desktop with WSL integration, or Docker Engine in WSL), applies every migration in `supabase/migrations/` and loads `supabase/seed.sql`. The first start downloads several GB of images.
 
    ```bash
    npm run db:start
    ```
 
-4. Create your local environment file:
+5. Create your local environment file:
 
    ```bash
    cp .env.example .env.local
    ```
 
-   Set `NEXT_PUBLIC_SITE_URL=http://localhost:3000`, take `NEXT_PUBLIC_SUPABASE_URL` (the API URL) and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from `npx supabase status`, and set `CRON_SECRET` to the output of `openssl rand -hex 32`.
+   Set `NEXT_PUBLIC_SITE_URL=http://localhost:3000`, take `NEXT_PUBLIC_SUPABASE_URL` (the API URL) and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from `npx supabase status`, and set `CRON_SECRET` to the output of `openssl rand -hex 32`. For the admin, set `ADMIN_ENABLED=true`, `ADMIN_GITHUB_ID=239020475` and `ADMIN_SESSION_SECRET` to another `openssl rand -hex 32`.
 
-5. Install the browsers for end-to-end tests. `--with-deps` installs system libraries and asks for your sudo password.
+6. Install the browsers for end-to-end tests. `--with-deps` installs system libraries and asks for your sudo password.
 
    ```bash
    npx playwright install --with-deps chromium webkit
    ```
 
-6. Start the dev server at http://localhost:3000:
+7. Start the dev server at http://localhost:3000:
 
    ```bash
    npm run dev
    ```
+
+### Admin sign-in locally
+
+Open http://localhost:3000/admin/sign-in and sign in with GitHub through the dev OAuth app. Only the GitHub account whose user ID is `ADMIN_GITHUB_ID` gets in; any other account lands on the denied page, signed out. A session ends after 7 days without an admin visit.
+
+The admin end-to-end tests do not use GitHub. Before each run, `tests/e2e/global-setup.ts` uses `psql` to load test accounts with passwords into local Supabase (`tests/e2e/fixtures/admin-users.sql`). It refuses any database that is not on `127.0.0.1` or `localhost`. So `npm run test:e2e` needs `npm run db:start`, the `psql` client (`sudo apt install postgresql-client`), and the `ADMIN_*` values above in `.env.local`.
 
 ## Scripts
 
@@ -65,7 +80,7 @@ Built with Next.js 16 (App Router), React 19, TypeScript in strict mode, Tailwin
 | `npm run typecheck`    | Generates route types, then runs `tsc --noEmit`                                                                             |
 | `npm test`             | Runs the unit tests once with coverage (fails below 80% of lines in `src/lib`)                                              |
 | `npm run test:watch`   | Runs the unit tests in watch mode                                                                                           |
-| `npm run test:e2e`     | Runs Playwright with axe on desktop Chromium and mobile WebKit; needs `npm run build` first                                 |
+| `npm run test:e2e`     | Runs Playwright with axe on desktop Chromium and mobile WebKit; needs `npm run build`, `db:start` and `psql`                |
 | `npm run lighthouse`   | Runs Lighthouse CI on `/`, `/projects/aidready` and `/about`; needs a running `npm run start`                               |
 | `npm run db:start`     | Starts local Supabase in Docker, applies migrations and loads the seed                                                      |
 | `npm run db:stop`      | Stops local Supabase (data is kept)                                                                                         |
