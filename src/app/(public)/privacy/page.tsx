@@ -38,7 +38,10 @@ export default async function PrivacyPage() {
           </h2>
           <ul className={`${p} flex list-disc flex-col gap-1.5 pl-5`}>
             <li>It has no analytics, trackers or ads.</li>
-            <li>It sets no cookies.</li>
+            <li>
+              The only cookies on this site are set when Favour signs in to edit
+              it. Visitors get none.
+            </li>
             <li>It has no accounts and no forms that send your details.</li>
             <li>It stores no IP addresses.</li>
           </ul>

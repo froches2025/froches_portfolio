@@ -70,3 +70,15 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
   }
 }
+
+// NFR-6. The cookie line Favour approved on 2 Dec 2026 replaced "It sets no
+// cookies." when admin sign-in arrived (FR-5.1).
+test("the privacy page says who gets cookies", async ({ page }) => {
+  await page.goto("/privacy");
+  await expect(
+    page.getByText(
+      "The only cookies on this site are set when Favour signs in to edit it. Visitors get none.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("It sets no cookies.")).toHaveCount(0);
+});
