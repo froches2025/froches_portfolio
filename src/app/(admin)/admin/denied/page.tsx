@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { connection } from "next/server";
+import { Suspense } from "react";
+import { PerRequest } from "@/components/admin/per-request";
 
 export const metadata: Metadata = { title: "Not allowed" };
 
@@ -9,15 +10,17 @@ const button =
 
 // AdminDenied (docs/design/source/admin). By the time this renders, the proxy
 // has already ended the other account's session (FR-5.1).
-export default async function DeniedPage() {
-  await connection();
-
+export default function DeniedPage() {
   return (
     <main
       id="main"
       tabIndex={-1}
       className="flex flex-col gap-5 px-6 pt-[120px] pb-12 outline-none"
     >
+      {/* Rendered per request, never cached (FR-5.2). */}
+      <Suspense fallback={null}>
+        <PerRequest />
+      </Suspense>
       <div className="flex size-14 items-center justify-center rounded-lg bg-danger-bg text-danger">
         <svg
           aria-hidden="true"

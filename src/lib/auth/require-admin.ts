@@ -2,6 +2,7 @@ import "server-only";
 import type { User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { serverEnv } from "@/lib/server-env";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { isActivityFresh, readActivity } from "./activity";
@@ -15,6 +16,10 @@ import { DENIED_PATH, SIGN_IN_PATH } from "./paths";
 // rule through public.is_admin().
 export async function requireAdmin(): Promise<User> {
   if (!serverEnv.ADMIN_ENABLED) notFound();
+  // Always per request: the inactivity check reads the clock, and with
+  // Partial Prefetching a page can otherwise be prerendered with cookies
+  // available, where Date.now() is not allowed.
+  await connection();
 
   const supabase = await createServerSupabase();
   const {

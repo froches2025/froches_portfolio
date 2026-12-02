@@ -1,22 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { connection } from "next/server";
+import { Suspense } from "react";
+import { PerRequest } from "@/components/admin/per-request";
 import { AdminContours } from "@/components/admin/admin-contours";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 // AdminSignIn (docs/design/source/admin). A plain form post, so it works
 // without JavaScript; /auth/sign-in sends the browser on to GitHub (FR-5.1).
-export default async function SignInPage() {
-  // Rendered per request like every admin page, never cached (FR-5.2).
-  await connection();
-
+export default function SignInPage() {
   return (
     <main
       id="main"
       tabIndex={-1}
       className="relative flex min-h-dvh flex-col gap-5 px-6 pt-[120px] pb-[300px] outline-none"
     >
+      {/* Rendered per request, never cached (FR-5.2). */}
+      <Suspense fallback={null}>
+        <PerRequest />
+      </Suspense>
       <AdminContours />
       <p className="text-[17px] font-bold">Favour Michael</p>
       <h1 className="text-5xl leading-[1.02] font-extrabold tracking-[-0.04em]">

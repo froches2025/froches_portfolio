@@ -20,6 +20,8 @@ const serverEnv = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/server-env", () => ({ serverEnv }));
+const connection = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("next/server", () => ({ connection }));
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabase: async () => ({
     auth: { getUser: async () => ({ data: { user: state.user } }) },
@@ -67,6 +69,12 @@ describe("requireAdmin (FR-5.1, FR-5.2, FR-5.3)", () => {
     const user = adminUser();
     signedIn(user);
     await expect(requireAdmin()).resolves.toBe(user);
+  });
+
+  it("always renders per request", async () => {
+    signedIn(adminUser());
+    await requireAdmin();
+    expect(connection).toHaveBeenCalled();
   });
 
   it("sends another GitHub user to the denied page", async () => {
