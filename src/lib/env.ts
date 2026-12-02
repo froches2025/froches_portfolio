@@ -37,6 +37,15 @@ const serverSchema = z
       .optional(),
     // Signs the last-activity cookie (FR-5.3).
     ADMIN_SESSION_SECRET: z.string().min(32).optional(),
+    // Rebuilds the site when the set of published slugs changes (FR-6.4).
+    // A secret: anyone holding it can start deployments.
+    VERCEL_DEPLOY_HOOK_URL: z
+      .string()
+      .regex(
+        /^https:\/\/api\.vercel\.com\/v1\/integrations\/deploy\/\S+$/,
+        "must be a Vercel deploy hook URL",
+      )
+      .optional(),
   })
   .superRefine((value, ctx) => {
     if (!value.ADMIN_ENABLED) return;
@@ -48,6 +57,14 @@ const serverSchema = z
           message: "is required when ADMIN_ENABLED is true",
         });
       }
+    }
+    // Without the hook, production would never publish a new project's page.
+    if (value.VERCEL_ENV === "production" && !value.VERCEL_DEPLOY_HOOK_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["VERCEL_DEPLOY_HOOK_URL"],
+        message: "is required in production when ADMIN_ENABLED is true",
+      });
     }
   });
 

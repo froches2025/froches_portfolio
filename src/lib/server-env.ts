@@ -6,4 +6,6 @@ export const serverEnv = parseServerEnv({
   ADMIN_ENABLED: process.env.ADMIN_ENABLED,
   ADMIN_GITHUB_ID: process.env.ADMIN_GITHUB_ID,
   ADMIN_SESSION_SECRET: process.env.ADMIN_SESSION_SECRET,
+  VERCEL_ENV: process.env.VERCEL_ENV,
+  VERCEL_DEPLOY_HOOK_URL: process.env.VERCEL_DEPLOY_HOOK_URL,
 });
