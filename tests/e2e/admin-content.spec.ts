@@ -8,7 +8,8 @@ import { expectNoSeriousViolations } from "./axe";
 // the public tests, one at a time, at a 360 px phone width and at desktop.
 // Each run uses its own project names, so leftovers never collide.
 
-test.describe.configure({ mode: "serial" });
+// Several checks may each wait up to a minute for the public site (FR-6.4).
+test.describe.configure({ mode: "serial", timeout: 240_000 });
 
 const RUN = Date.now().toString(36);
 const VIEWPORTS = [
@@ -22,6 +23,15 @@ const IMAGE_2 = "tests/e2e/fixtures/test-image-2.png";
 async function axeBothThemes(page: Page, testInfo: TestInfo, name: string) {
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
+    // Let the theme's colour transitions start, so the helper below waits
+    // for them to finish instead of auditing a half-faded frame.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          setTimeout(resolve, 200);
+        }),
+    );
     await expectNoSeriousViolations(page, testInfo, `${name}-${colorScheme}`);
   }
   await page.emulateMedia({ colorScheme: "light" });
@@ -37,6 +47,26 @@ async function caseStudyOrder(page: Page): Promise<string[]> {
     .evaluateAll((links) => links.map((link) => link.getAttribute("href")!));
   await visitor.close();
   return [...new Set(hrefs.map((href) => href.split("/")[2]))];
+}
+
+// FR-6.4: public pages refresh by cache tag within 60 seconds. Every check
+// of the public site after a save waits up to that long; a refresh that is
+// lost still fails.
+const WITHIN_A_MINUTE = { timeout: 60_000, intervals: [500, 1000, 2000] };
+
+// How long the public site took to show a change, for the test report.
+async function waitedFor(
+  testInfo: TestInfo,
+  label: string,
+  check: () => Promise<void>,
+) {
+  const start = Date.now();
+  await check();
+  testInfo.annotations.push({
+    type: "refresh",
+    description: `${label}: ${Date.now() - start} ms`,
+  });
+  console.log(`refresh ${label}: ${Date.now() - start} ms`);
 }
 
 async function publicText(page: Page, path: string) {
@@ -140,7 +170,12 @@ for (const [label, viewport] of VIEWPORTS) {
       // No deploy hook locally, so the plain live message.
       await expect(page.getByText(TOAST.savedLive)).toBeVisible();
 
-      expect((await publicText(page, "/projects")).text).toContain(title);
+      await expect
+        .poll(
+          async () => (await publicText(page, "/projects")).text,
+          WITHIN_A_MINUTE,
+        )
+        .toContain(title);
       // FR-6.4: a new slug is in the allowlist only after the redeploy.
       expect((await publicText(page, `/projects/${slug}`)).status).toBe(404);
     });
@@ -156,13 +191,12 @@ for (const [label, viewport] of VIEWPORTS) {
 
       await page.getByRole("button", { name: `Move ${title} up` }).click();
       await expect(rows.nth(-2)).toContainText(title);
-      expect(await caseStudyOrder(page)).toEqual(
-        expect.arrayContaining([slug, "froches-pepper-sauce"]),
-      );
-      const order = await caseStudyOrder(page);
-      expect(order.indexOf(slug)).toBe(
-        order.indexOf("froches-pepper-sauce") - 1,
-      );
+      await expect
+        .poll(async () => {
+          const order = await caseStudyOrder(page);
+          return order.indexOf(slug) - order.indexOf("froches-pepper-sauce");
+        }, WITHIN_A_MINUTE)
+        .toBe(-1);
 
       await page.getByRole("button", { name: `Move ${title} down` }).click();
       await expect(rows.last()).toContainText(title);
@@ -378,7 +412,12 @@ for (const [label, viewport] of VIEWPORTS) {
       await expect(
         page.getByRole("link", { name: title, exact: true }),
       ).toHaveCount(0);
-      expect((await publicText(page, "/projects")).text).not.toContain(title);
+      await expect
+        .poll(
+          async () => (await publicText(page, "/projects")).text,
+          WITHIN_A_MINUTE,
+        )
+        .not.toContain(title);
       expect(
         (await page.request.get(coverUrl)).status(),
       ).toBeGreaterThanOrEqual(400);
@@ -392,7 +431,7 @@ test.describe("editing a published project", () => {
   test("refreshes its page, its title and its share image without a rebuild", async ({
     page,
     context,
-  }) => {
+  }, testInfo) => {
     await signInAs(context, "admin");
     await page.goto("/admin/projects");
     await page
@@ -428,37 +467,43 @@ test.describe("editing a published project", () => {
         .poll(
           async () =>
             (await publicText(page, "/projects/froches-pepper-sauce")).text,
-          { timeout: 60_000, intervals: [500, 1000, 2000] },
+          WITHIN_A_MINUTE,
         )
         .toContain(expected);
 
+    // Unique per run: the share image shows only the title and one-liner, so
+    // a repeated title would give the same bytes as an earlier run's image.
+    const edited = `Froches Pepper Sauce ${RUN}`;
     try {
-      await title.fill("Froches Pepper Sauce e2e");
+      await title.fill(edited);
       await tagline.fill(`Edited by the e2e tests ${RUN}.`);
       await save();
 
-      await page60(`Edited by the e2e tests ${RUN}.`);
-      await page60("<title>Froches Pepper Sauce e2e · Favour Michael</title>");
-      await page60(
-        '<meta property="og:title" content="Froches Pepper Sauce e2e · Favour Michael"/>',
-      );
-      await expect
-        .poll(
-          async () => {
+      await waitedFor(testInfo, "edited page", async () => {
+        await page60(`Edited by the e2e tests ${RUN}.`);
+        await page60(`<title>${edited} · Favour Michael</title>`);
+        await page60(
+          `<meta property="og:title" content="${edited} · Favour Michael"/>`,
+        );
+      });
+      await waitedFor(testInfo, "edited share image", () =>
+        expect
+          .poll(async () => {
             const share = await page.request.get(
               "/projects/froches-pepper-sauce/share.png",
             );
             expect(share.headers()["content-type"]).toBe("image/png");
             return Buffer.compare(await share.body(), shareBefore);
-          },
-          { timeout: 60_000, intervals: [500, 1000, 2000] },
-        )
-        .not.toBe(0);
+          }, WITHIN_A_MINUTE)
+          .not.toBe(0),
+      );
     } finally {
       await title.fill("Froches Pepper Sauce");
       await tagline.fill(originalTagline);
       await save();
     }
-    await page60("<title>Froches Pepper Sauce · Favour Michael</title>");
+    await waitedFor(testInfo, "restored page", () =>
+      page60("<title>Froches Pepper Sauce · Favour Michael</title>"),
+    );
   });
 });

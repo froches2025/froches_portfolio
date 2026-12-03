@@ -100,8 +100,12 @@ test.describe("signed in as Favour", () => {
       "/",
     );
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
-    // Projects (step 8) and the About sections (step 9) are not linked yet.
-    for (const name of [/projects/i, /profile/i, /fact cards/i, /resume/i]) {
+    // Work > Projects since step 8, with its counts from the seed.
+    await expect(
+      page.getByRole("link", { name: /^Projects 4 published, 0 drafts$/ }),
+    ).toHaveAttribute("href", "/admin/projects");
+    // The About sections and the resume arrive in step 9.
+    for (const name of [/profile/i, /fact cards/i, /resume/i]) {
       await expect(page.getByRole("link", { name })).toHaveCount(0);
     }
   });
@@ -209,3 +213,79 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
   });
 }
+
+// Step 8 screens, read-only, on both browsers (mobile WebKit included): axe
+// in both themes and the back-button guard. Nothing is saved here; the
+// writing journeys are in admin-content.spec.ts.
+test.describe("admin project screens (read-only)", () => {
+  test("list, editor, images and preview have no serious violations", async ({
+    page,
+    context,
+  }, testInfo) => {
+    // Eight axe runs; WebKit needs more than the default 30 s (as in smoke).
+    test.setTimeout(120_000);
+    await signInAs(context, "admin");
+    await page.goto("/admin/projects");
+    const editor = await page
+      .getByRole("link", { name: "AidReady", exact: true })
+      .getAttribute("href");
+    for (const [name, path] of [
+      ["projects", "/admin/projects"],
+      ["editor", editor!],
+      ["images", `${editor}/images`],
+      ["preview", `${editor}/preview`],
+    ] as const) {
+      // The theme is set before loading, so no colour transition is caught
+      // halfway (a mid-transition frame failed contrast once).
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme });
+        await page.goto(path);
+        await expectNoSeriousViolations(
+          page,
+          testInfo,
+          `admin-${name}-${colorScheme}`,
+        );
+      }
+    }
+  });
+
+  test("the back button asks before leaving unsaved changes", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(context, "admin");
+    await page.goto("/admin/projects");
+    await page.getByRole("link", { name: "AidReady", exact: true }).click();
+    const title = page.getByLabel("Title", { exact: true });
+    await expect(title).toHaveValue("AidReady");
+    await waitForHydration(page);
+    await title.fill("AidReady (not saved)");
+
+    await page.evaluate(() => window.history.back());
+    const dialog = page.getByRole("alertdialog", {
+      name: "Leave without saving?",
+    });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await expect(title).toHaveValue("AidReady (not saved)");
+
+    await page.evaluate(() => window.history.back());
+    await dialog.getByRole("button", { name: "Leave without saving" }).click();
+    await expect(page).toHaveURL(/\/admin\/projects$/);
+  });
+
+  test("without changes, one press of Back leaves the editor", async ({
+    page,
+    context,
+  }) => {
+    await signInAs(context, "admin");
+    await page.goto("/admin/projects");
+    await page.getByRole("link", { name: "AidReady", exact: true }).click();
+    await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
+      "AidReady",
+    );
+    await waitForHydration(page);
+    await page.evaluate(() => window.history.back());
+    await expect(page).toHaveURL(/\/admin\/projects$/);
+  });
+});
