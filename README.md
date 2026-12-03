@@ -67,6 +67,12 @@ Open http://localhost:3000/admin/sign-in and sign in with GitHub through the dev
 
 The admin end-to-end tests do not use GitHub. Before each run, `tests/e2e/global-setup.ts` uses `psql` to load test accounts with passwords into local Supabase (`tests/e2e/fixtures/admin-users.sql`). It refuses any database that is not on `127.0.0.1` or `localhost`. It also removes your own local account if you signed in with GitHub locally, because Supabase allows each GitHub ID once; sign in again afterwards. So `npm run test:e2e` needs `npm run db:start`, the `psql` client (`sudo apt install postgresql-client`), and the `ADMIN_*` values above in `.env.local`.
 
+### Admin projects locally
+
+Projects, images and the preview work against local Supabase with no extra setup: images go to the local Storage bucket. Leave `VERCEL_DEPLOY_HOOK_URL` empty locally. Publishing then skips the rebuild (and logs it), so a newly published project's own page stays 404 until the next `npm run build`, as it would until Vercel's rebuild finishes.
+
+`npm run test:e2e` runs three Playwright projects: `desktop-chromium` and `mobile-webkit` (public pages and read-only admin checks), then `admin-content`, which creates, edits and deletes projects one test at a time. If an `admin-content` run is interrupted, a test project it published can be left in the database and in the rebuilt pages in `.next`. Global setup removes leftover `e2e-` projects, but rebuild (`rm -rf .next && npm run build`) before the next run.
+
 ## Scripts
 
 | Script                 | What it does                                                                                                                |
