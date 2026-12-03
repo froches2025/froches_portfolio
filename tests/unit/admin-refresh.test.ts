@@ -46,6 +46,28 @@ describe("refreshPublicPages", () => {
     ]);
   });
 
+  it("schedules the wait through after(), not a bare timer", () => {
+    vi.useFakeTimers();
+    refreshPublicPages("aidready");
+    // Nothing is waiting until after() runs the callback once the response
+    // is sent; on Vercel a timer outside after() could never fire.
+    expect(vi.getTimerCount()).toBe(0);
+    expect(after).toHaveBeenCalledWith(expect.any(Function));
+    void after.mock.calls[0][0]();
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("uses revalidateTag, never updateTag, in the second pass", async () => {
+    vi.useFakeTimers();
+    refreshPublicPages("aidready");
+    updateTag.mockClear();
+    const pending = after.mock.calls[0][0]();
+    await vi.advanceTimersByTimeAsync(SECOND_REFRESH_MS);
+    await pending;
+    expect(updateTag).not.toHaveBeenCalled();
+    expect(revalidateTag).toHaveBeenCalledTimes(2);
+  });
+
   it("refreshes only the projects tag for list changes", () => {
     refreshPublicPages();
     expect(updateTag.mock.calls).toEqual([["projects"]]);
