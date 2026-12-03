@@ -1,6 +1,5 @@
 "use server";
 
-import { updateTag } from "next/cache";
 import { z } from "zod";
 import {
   needsDeploy,
@@ -8,8 +7,8 @@ import {
   type PublishedState,
 } from "@/lib/admin/deploy-hook";
 import { TOAST, type ActionResult } from "@/lib/admin/messages";
+import { refreshPublicPages } from "@/lib/admin/refresh";
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { TAGS } from "@/lib/content/tags";
 import { createServerSupabase } from "@/lib/supabase/server";
 import {
   fieldErrors,
@@ -24,15 +23,6 @@ import {
 const idSchema = z.uuid();
 
 type Supabase = Awaited<ReturnType<typeof createServerSupabase>>;
-
-// Public pages read published projects through these tags; updateTag expires
-// them now, so the next visit renders fresh content.
-function refreshPublic(...slugs: (string | null | undefined)[]) {
-  updateTag(TAGS.projects);
-  for (const slug of new Set(slugs)) {
-    if (slug) updateTag(TAGS.project(slug));
-  }
-}
 
 async function readState(
   supabase: Supabase,
@@ -115,7 +105,7 @@ export async function saveProject(
 
     const after = { slug: values.slug, published: values.is_published };
     if (before?.published || after.published) {
-      refreshPublic(after.slug, before?.slug);
+      refreshPublicPages(after.slug, before?.slug);
     }
     const message = await afterChange(before, after, `save ${after.slug}`);
     return { ok: true, id: data.id, message };
@@ -139,7 +129,7 @@ async function runListAction(
       throw new Error(error.message);
     }
     // Orders show on home and the Projects page.
-    refreshPublic();
+    refreshPublicPages();
     return { ok: true };
   } catch (error) {
     console.error(`${fn} failed: ${(error as Error).message}`);
@@ -220,7 +210,7 @@ export async function deleteProject(id: string): Promise<ActionResult> {
     }
 
     if (before.published) {
-      refreshPublic(before.slug);
+      refreshPublicPages(before.slug);
       const deployMessage = await afterChange(
         before,
         null,

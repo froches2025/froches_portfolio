@@ -1,11 +1,10 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { updateTag } from "next/cache";
 import { z } from "zod";
 import { TOAST, type ActionResult } from "@/lib/admin/messages";
+import { refreshPublicPages } from "@/lib/admin/refresh";
 import { requireAdmin } from "@/lib/auth/require-admin";
-import { TAGS } from "@/lib/content/tags";
 import { createServerSupabase } from "@/lib/supabase/server";
 import {
   fieldErrors,
@@ -101,8 +100,7 @@ export async function saveProjectImages(
     }
 
     if (project.is_published) {
-      updateTag(TAGS.projects);
-      updateTag(TAGS.project(project.slug));
+      refreshPublicPages(project.slug);
       return { ok: true, message: TOAST.savedLive };
     }
     return { ok: true, message: TOAST.savedDraft };

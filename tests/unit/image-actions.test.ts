@@ -19,7 +19,9 @@ vi.mock("@/lib/auth/require-admin", () => ({ requireAdmin }));
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabase: async () => state.fake!.client,
 }));
-vi.mock("next/cache", () => ({ updateTag }));
+vi.mock("next/cache", () => ({ updateTag, revalidateTag: vi.fn() }));
+// The second, delayed refresh is covered by tests/unit/admin-refresh.test.ts.
+vi.mock("next/server", () => ({ after: vi.fn() }));
 
 const actions =
   await import("@/app/(admin)/admin/projects/[id]/images/actions");
