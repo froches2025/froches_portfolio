@@ -7,7 +7,8 @@ vi.mock("@/lib/content/queries", () => ({ getProjectSlugs }));
 
 const { pageMetadata } = await import("@/lib/seo/metadata");
 const { personJsonLd, serializeJsonLd } = await import("@/lib/seo/person");
-const { isIndexable, robotsHeaders } = await import("@/lib/seo/indexing");
+const { adminHeaders, isIndexable, robotsHeaders } =
+  await import("@/lib/seo/indexing");
 const { default: robots } = await import("@/app/robots");
 const { default: sitemap } = await import("@/app/sitemap");
 
@@ -145,6 +146,23 @@ describe("indexing (only production is indexed)", () => {
       expect(robotsHeaders(vercelEnv)).toEqual([]);
     },
   );
+});
+
+describe("admin headers (FR-5.2)", () => {
+  it("never caches or indexes the admin and its sign-in routes", () => {
+    const headers = [
+      {
+        key: "Cache-Control",
+        value: "private, no-cache, no-store, max-age=0, must-revalidate",
+      },
+      { key: "X-Robots-Tag", value: "noindex, nofollow" },
+    ];
+    expect(adminHeaders()).toEqual([
+      { source: "/admin", headers },
+      { source: "/admin/:path*", headers },
+      { source: "/auth/:path*", headers },
+    ]);
+  });
 });
 
 describe("robots.txt (FR-10.2)", () => {

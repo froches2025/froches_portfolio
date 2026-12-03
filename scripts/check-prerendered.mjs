@@ -32,6 +32,27 @@ const expected = [
 const prerendered = new Set(Object.keys(manifest.routes));
 const missing = expected.filter((route) => !prerendered.has(route));
 
+// FR-5.2: the admin and its sign-in routes must never have a static shell,
+// or a CDN can cache it (Vercel did, with "public, max-age=0"). Cache
+// Components still lists them, but with an empty response that is rendered
+// per request; anything else fails. Dynamic routes (/admin/projects/[id])
+// are checked too, since their fallback shell could be cached the same way.
+const adminShells = [
+  ...Object.entries(manifest.routes),
+  ...Object.entries(manifest.dynamicRoutes ?? {}),
+]
+  .filter(([route]) => /^\/(admin|auth)(\/|$)/.test(route))
+  .filter(([, entry]) => entry.response !== "empty" || entry.htmlSize > 0)
+  .map(
+    ([route, entry]) => `${route} (${entry.response}, ${entry.htmlSize} bytes)`,
+  );
+if (adminShells.length > 0) {
+  console.error(
+    `check-prerendered: admin routes must not have a prerendered shell:\n  ${adminShells.join("\n  ")}`,
+  );
+  process.exit(1);
+}
+
 if (missing.length > 0) {
   console.error(
     `check-prerendered: not prerendered at build:\n  ${missing.join("\n  ")}`,
@@ -39,5 +60,5 @@ if (missing.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check-prerendered: all ${expected.length} routes prerendered (${slugs.length} case studies with share images).`,
+  `check-prerendered: no admin shell; all ${expected.length} routes prerendered (${slugs.length} case studies with share images).`,
 );

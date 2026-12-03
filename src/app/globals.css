@@ -29,6 +29,10 @@
   --danger-bg: #fdecea;
   --ok-text: #1e6b47;
   --ok-bg: #e3f1e8;
+  /* Admin dialog backdrop and shadows (docs/design/source/admin/AdminDialogs). */
+  --scrim: rgb(10 20 16 / 0.45);
+  --dialog-shadow: 0 12px 40px rgb(0 0 0 / 0.22);
+  --toast-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
   /* The design's marigold ring is 1.86:1 on the light ground; WCAG 1.4.11 needs
      3:1, so light mode rings in accent text (5.35:1). Dark keeps marigold (9.22:1). */
   --focus-ring: var(--accent-text);
@@ -69,6 +73,9 @@
   --color-danger-bg: var(--danger-bg);
   --color-ok-text: var(--ok-text);
   --color-ok-bg: var(--ok-bg);
+  --color-scrim: var(--scrim);
+  --shadow-dialog: var(--dialog-shadow);
+  --shadow-toast: var(--toast-shadow);
 
   /* shadcn's semantic names, pointed at our tokens so future components match. */
   --color-background: var(--ground);

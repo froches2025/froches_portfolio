@@ -138,6 +138,41 @@ describe("parseServerEnv admin variables (FR-5.1, FR-5.3)", () => {
     }
   });
 
+  const HOOK = "https://api.vercel.com/v1/integrations/deploy/prj_x/abc";
+
+  it("requires the deploy hook in production (FR-6.4)", () => {
+    expect(() =>
+      parseServerEnv({ ...admin, VERCEL_ENV: "production" }),
+    ).toThrow(/VERCEL_DEPLOY_HOOK_URL: is required in production/);
+    expect(
+      parseServerEnv({
+        ...admin,
+        VERCEL_ENV: "production",
+        VERCEL_DEPLOY_HOOK_URL: HOOK,
+      }).VERCEL_DEPLOY_HOOK_URL,
+    ).toBe(HOOK);
+  });
+
+  it("does not need the deploy hook locally, in CI or on previews", () => {
+    expect(() => parseServerEnv(admin)).not.toThrow();
+    expect(() =>
+      parseServerEnv({
+        CRON_SECRET,
+        VERCEL_ENV: "preview",
+        ADMIN_ENABLED: "false",
+      }),
+    ).not.toThrow();
+  });
+
+  it("accepts only a Vercel deploy hook URL", () => {
+    expect(() =>
+      parseServerEnv({
+        ...admin,
+        VERCEL_DEPLOY_HOOK_URL: "https://evil.example/hook",
+      }),
+    ).toThrow(/VERCEL_DEPLOY_HOOK_URL/);
+  });
+
   it("rejects anything but true or false for ADMIN_ENABLED", () => {
     expect(() => parseServerEnv({ ...admin, ADMIN_ENABLED: "yes" })).toThrow(
       /ADMIN_ENABLED/,

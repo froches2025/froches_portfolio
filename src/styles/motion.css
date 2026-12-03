@@ -41,6 +41,14 @@
 .mi-chip {
   transition: transform 0.15s ease;
 }
+
+/* Admin list rows (docs/design/source/admin): a slight press on touch. */
+.mi-row {
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mi-row:active {
+  transform: scale(0.99);
+}
 .mi-chip:hover {
   transform: translateY(-1px);
 }
@@ -76,14 +84,16 @@
   .mi-btn,
   .mi-card,
   .mi-chip,
-  .mi-link {
+  .mi-link,
+  .mi-row {
     transition: none;
   }
   .mi-btn:hover,
   .mi-btn:active,
   .mi-card:hover,
   .mi-card:active,
-  .mi-chip:hover {
+  .mi-chip:hover,
+  .mi-row:active {
     transform: none;
   }
   .doodle {
@@ -95,14 +105,16 @@ html[data-motion="reduced"] {
   .mi-btn,
   .mi-card,
   .mi-chip,
-  .mi-link {
+  .mi-link,
+  .mi-row {
     transition: none;
   }
   .mi-btn:hover,
   .mi-btn:active,
   .mi-card:hover,
   .mi-card:active,
-  .mi-chip:hover {
+  .mi-chip:hover,
+  .mi-row:active {
     transform: none;
   }
   .doodle {

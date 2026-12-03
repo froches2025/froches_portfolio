@@ -18,6 +18,15 @@ as $$
 declare
   new_id uuid := gen_random_uuid();
 begin
+  -- Each GitHub ID may belong to one user. A local database can already hold
+  -- this one (the e2e test accounts, or a real local sign-in); tests run in a
+  -- transaction that is rolled back, so removing it here changes nothing.
+  delete from auth.users
+  where id in (
+    select i.user_id from auth.identities as i
+    where i.provider = create_user.provider and i.provider_id = create_user.provider_id
+  );
+
   insert into auth.users (id, aud, role, email, created_at, updated_at)
   values (new_id, 'authenticated', 'authenticated', new_id || '@example.test', now(), now());
 

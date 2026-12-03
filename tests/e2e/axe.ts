@@ -18,9 +18,13 @@ export async function expectNoSeriousViolations(
   name: string,
 ) {
   // Audit the settled page: mid-fade frames of the entrance have lower contrast
-  // than the final state, and that is not what a visitor reads.
+  // than the final state, and that is not what a visitor reads. Streamed
+  // content waits in a hidden <div id="S:…"> until React reveals it (React
+  // delays reveals slightly), and its entrance only starts then; so the page
+  // counts as settled once nothing is waiting and every animation is done.
   await page.waitForFunction(
     () =>
+      document.querySelectorAll('div[hidden][id^="S:"]').length === 0 &&
       document
         .getAnimations()
         .filter(
@@ -33,6 +37,15 @@ export async function expectNoSeriousViolations(
     // frames for a page it treats as hidden during parallel runs.
     { polling: 100, timeout: 10_000 },
   );
+  // After a server action, Next.js swaps the page's metadata and the <title>
+  // is absent for about 300 ms (measured 3 Dec 2026). Wait for it to return;
+  // a page that really has no title still fails, after this times out.
+  await page
+    .waitForFunction(() => document.title.trim() !== "", null, {
+      polling: 100,
+      timeout: 5_000,
+    })
+    .catch(() => {});
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
   await testInfo.attach(`axe-${name}.json`, {
     body: JSON.stringify(results.violations, null, 2),

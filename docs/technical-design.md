@@ -167,6 +167,22 @@ The fact cards on About (FR-3.3). The distance card is not a row: its content is
 - Every `sort_order` uniqueness (and `featured_order` among featured rows) is a deferrable constraint, so a reorder can swap positions in one transaction.
 - Every update policy checks `is_admin()` in both `using` and `with check`.
 
+### Admin project operations (step 8, migration `20261203000001_admin_projects.sql`)
+
+- Rule `projects_featured_needs_published`: a draft can never be featured. Unpublishing a featured project takes it off home first.
+- Trigger `projects_sort_order_default`: a new project without a position goes last.
+- Functions for everything that must be atomic. Each is `security invoker`, so RLS and `is_admin()` still apply. Each also refuses non-admins itself ("Admin only"), and only signed-in users may call it (execute revoked from `anon`). All are called through the signed-in admin's own client, never a service key:
+
+| Function | Does |
+| --- | --- |
+| `move_project(id, up)` | Swaps `sort_order` with the neighbour; nothing at either end |
+| `move_featured_project(id, up)` | The same for `featured_order`, among featured projects |
+| `set_project_featured(id, featured)` | On: last place on home, drafts refused, a 5th refused. Off: closes the gap so the order stays 1..n |
+| `delete_project(id)` | Closes the featured gap, deletes the row (images cascade), returns the image file paths |
+| `save_project_images(project_id, images jsonb)` | Saves the whole image list in one transaction: deletes missing rows, updates listed ones (a new path means a replaced file), inserts new ones, rewrites `sort_order` 1..n. A new path must be under `<project id>/` and exist in the bucket. Returns the paths no longer used |
+
+pgTAP: `supabase/tests/08_admin_projects.test.sql` (each function as admin, non-admin and visitor; moves, featuring, gaps, image saves, refused paths, the new rule).
+
 ### Slice 2 tables (created later, listed so slice 1 leaves room)
 
 | Table | Columns | Rules |
@@ -245,16 +261,17 @@ Host redirects (www and portfolio.froches.tech) are Vercel domain settings, not 
 
 ### Admin pages (dynamic, never cached, noindex)
 
-The admin lives in its own route group with its own layout (no public header, footer or command palette): a centred column, at most 560 px wide on wide screens. Every page reads the request (the session through `requireAdmin()`, which also calls `connection()`, or the `PerRequest` marker on sign-in and denied) inside its own `<Suspense>`, so no admin page is cached: responses carry `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`. The boundary sits in each page, not the admin layout: a client navigation only re-renders below the shared layout, so a layout boundary would not apply and the navigation would block. This way the static part (the header, the copy) shows at once and only the request check streams in. They are kept out of search three ways: robots.txt disallows `/admin`, `next.config.ts` sends `X-Robots-Tag: noindex, nofollow` on `/admin`, `/admin/*` and `/auth/*` on every deployment, and the admin layout sets a robots noindex meta tag. With `ADMIN_ENABLED` off (previews), the proxy answers every admin and `/auth` path with the 404 page.
+The admin lives in its own route group with its own layout (no public header, footer or command palette): a centred column, at most 560 px wide on wide screens. The admin layout awaits `connection()` before it renders and sets `instant = false`, so no admin route has a static shell: each is rendered per request (ƒ in the build output). Until step 8 the routes were partially prerendered, and Vercel served their shell from its cache with `Cache-Control: public, max-age=0, must-revalidate` while `next start` sent no-store, which is why local tests missed it (found 3 Dec 2026). `next.config.ts` also sends `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate` on `/admin`, `/admin/*` and `/auth/*` (`adminHeaders()` in `src/lib/seo/indexing.ts`), and `scripts/check-prerendered.mjs` fails if any admin or auth route in the prerender manifest has a shell. Pages still read the request (the session through `requireAdmin()`, or the `PerRequest` marker) inside their own `<Suspense>`, so moving between admin pages stays instant. They are kept out of search three ways: robots.txt disallows `/admin`, `next.config.ts` sends `X-Robots-Tag: noindex, nofollow` on the same paths on every deployment, and the admin layout sets a robots noindex meta tag. With `ADMIN_ENABLED` off (previews), the proxy answers every admin and `/auth` path with the 404 page.
 
 | Route | Purpose | FRs | Slice |
 | --- | --- | --- | --- |
 | /admin/sign-in | Sign in with GitHub (design AdminSignIn) | FR-5.1 | 1b (step 7) |
 | /admin/denied | Any other account: signed out, nothing changed (design AdminDenied) | FR-5.1 | 1b (step 7) |
-| /admin | Home (design AdminHome). Step 7: greeting, View site and Sign out only; the Work, About page and Resume sections arrive with the screens they link to in steps 8 and 9. Slice 2 adds counts | FR-5.3, 6.3, 9.3 | 1b |
-| /admin/projects | List with publish state, reorder | FR-6.1, 6.3 | 1b |
-| /admin/projects/new, /admin/projects/\[id\] | Project form, images, publish | FR-6.1, 6.2, 6.4, 6.8 | 1b |
-| /admin/projects/\[id\]/preview | Draft shown exactly as the public page would show it | FR-6.1 | 1b |
+| /admin | Home (design AdminHome): greeting, Work section with Projects ("N published, N drafts", step 8), View site, Sign out. The About page and Resume sections arrive in step 9. Slice 2 adds counts | FR-5.3, 6.3, 9.3 | 1b |
+| /admin/projects | Design AdminProjects: the "Order to edit" switch (All projects sets the Projects page order; Featured on home sets the home order of starred projects), stars on published projects only, move up and down, drafts drawn dashed, New project. Each change is saved at once | FR-6.1, 6.3 | 1b (step 8) |
+| /admin/projects/new, /admin/projects/\[id\] | Design AdminProjectEdit: visibility, card fields with counters, links (including Code link text, `repo_label`, added 3 Dec 2026), case study sections, images row, delete. Sticky bar with Preview and Save changes | FR-6.1, 6.4, 6.8 | 1b (step 8) |
+| /admin/projects/\[id\]/images | Design AdminImages: the whole list saved at once (upload flow below) | FR-6.2 | 1b (step 8) |
+| /admin/projects/\[id\]/preview, /admin/projects/new/preview | The editor's unsaved form rendered by the same `CaseStudy` component as the public page, inside the public shell at its public width (preview below) | FR-6.1 | 1b (step 8) |
 | /admin/content | Profile, experience, education, roles, skills | FR-6.5 | 1b |
 | /admin/resume | Upload a new resume PDF | FR-6.6 | 1b |
 | /admin/inbox, /admin/guestbook | Messages and moderation queue | FR-7.4, 8.3 | 2 |
@@ -264,12 +281,24 @@ The admin lives in its own route group with its own layout (no public header, fo
 | Action | Writes | Refreshes tags | FRs | Slice |
 | --- | --- | --- | --- | --- |
 | signOut | Ends this device's session (`scope: "local"`), expires the Supabase and activity cookies, redirects to /admin/sign-in | none | FR-5.3 | 1b (step 7) |
-| saveProject, deleteProject | projects (and image files on delete) | projects, project:\[slug\] | FR-6.1 | 1b |
-| setPublished | projects.is\_published, published\_at | projects, project:\[slug\] | FR-6.1, 2.5 | 1b |
-| reorderProjects, setFeatured, reorderFeatured | sort\_order, is\_featured, featured\_order | projects | FR-6.3, 1.2 | 1b |
-| createImageUploadUrl, saveImage, updateImage, deleteImage, reorderImages | project\_images and storage | project:\[slug\] | FR-6.2 | 1b |
+| saveProject (publish and unpublish are part of it) | projects | projects, project:\[slug\] and the old slug, only when the project is or was published | FR-6.1, 6.4, 2.5 | 1b (step 8) |
+| moveProject, moveFeaturedProject, setProjectFeatured | through the DB functions above | projects | FR-6.3, 1.2 | 1b (step 8) |
+| deleteProject | `delete_project`, then its files from Storage | projects, project:\[slug\] when it was published | FR-6.1 | 1b (step 8) |
+| createImageUpload, saveProjectImages, discardUploads | signed upload URL; `save_project_images` and freed files; unsaved uploads | projects, project:\[slug\] when published (saveProjectImages) | FR-6.2 | 1b (step 8) |
 | saveProfile, saveExperience, saveEducation, saveRoles, saveSkills | Those tables | profile, about | FR-6.5 | 1b |
 | createResumeUploadUrl, saveResume | documents bucket, profile.resume\_path | profile | FR-6.6 | 1b |
+
+Every action (step 8) calls `requireAdmin()` first, validates with zod (`src/lib/validation/admin.ts`, limits mirroring the CHECK constraints, copy approved 3 Dec 2026), writes through the signed-in user's client, and returns `{ ok, message }` or `{ ok: false, error, fieldErrors }` instead of throwing. A taken web address is a field error.
+
+**Refreshing the public site (FR-6.4).** `refreshPublicPages()` (`src/lib/admin/refresh.ts`) calls `updateTag` on `projects` and each affected `project:<slug>`. That covers the case study, its `<title>` and Open Graph tags, and its share image, all read through those tags. It then refreshes the same tags again five seconds later, in `after()`, once the response has been sent. The wait runs inside `after()`, never as a bare timer: on Vercel a function may stop once it has responded, and only `after()` work (`waitUntil`) is kept alive. It shares the function's duration limit, which on Hobby with Fluid compute (on by default) is 300 s ([Vercel: function duration](https://vercel.com/docs/functions/configuring-functions/duration), read 3 Dec 2026). The second pass uses `revalidateTag(tag, { expire: 0 })`, because `updateTag` is for Server Actions only.
+
+The second refresh fixes a race found in e2e on 3 Dec 2026. A page render that began just before a save could finish writing its cache entry after `updateTag`, stamped newer than the expiry, and that old copy then stayed. Only renders that began before the save can hold old data, and they have finished by then.
+
+Measured locally: changes appear within about 0.1 to 6 seconds. The e2e tests hold the site to 60 seconds.
+
+**Deploy hook.** A first publish, an unpublish, a published project's new slug or deleting a published project changes the set of published slugs. `triggerDeploy()` (`src/lib/admin/deploy-hook.ts`) then calls the Vercel deploy hook, so the slug allowlist and prerendered pages are rebuilt. The toast says the page updates in 2 to 3 minutes.
+
+A failed hook does not undo the save; the toast says to save again. The hook URL is never logged.
 | signOut | Session | none | FR-5.3 | 1b |
 | submitContact | contact\_messages, emails, event\_counts | none | FR-7.1 to 7.3, 9.2 | 2 |
 | submitGuestbookEntry | guestbook\_entries, alert email, event\_counts | none | FR-8.1, 8.2, 8.4 | 2 |
@@ -310,11 +339,28 @@ Shell, as built in step 3:
 | Sign in | GitHub button; denied message for other accounts | Sign in |
 | Dashboard | Drafts waiting, featured lineup, last resume update | Jump to a draft, reorder featured |
 | Projects list | Every project with draft or published badge and featured star | New project, reorder with up and down buttons on every screen size, toggle featured |
-| Project editor | Fields grouped as Basics, Links, Case study sections, Images; sticky Save bar | Save draft, Preview, Publish or Unpublish, upload, reorder and caption images, delete project with a typed confirmation |
+| Project editor | Visibility, Card, Links, Case study, Images and Delete sections; sticky bar | Save changes, Preview, publish or unpublish, delete with the approved confirm dialog ("Delete AidReady?"), not the typed confirmation planned earlier (the approved design wins, 3 Dec 2026) |
 | Content | Tabs for Profile, Experience, Education, Roles, Skills | Edit, add, reorder and remove entries |
 | Resume | Current file name and date, upload box | Upload a new PDF, open the current one |
 
-Every admin form shows inline validation, a saving state, and a confirmation toast that says when the public page will refresh. Leaving with unsaved changes asks first (FR-6.8).
+Every admin form shows inline validation (focus goes to the first problem), a saving state, and a toast that says when the public page will refresh. Leaving with unsaved changes asks first (FR-6.8, `src/components/admin/unsaved-guard.tsx`):
+- **In-app links:** `GuardedLink` cancels the navigation with `onNavigate` and asks.
+- **The back button:** an editor screen keeps one extra history entry for its own URL, so Back first lands on the same page. With unsaved changes the guard restores the entry and asks; without them it steps back again at once, so one press still leaves. A capture `popstate` listener cannot be used: Chromium runs Next.js's popstate listener first (measured 3 Dec 2026).
+- **Reload and closing the tab:** the browser's own `beforeunload` prompt.
+
+**Image upload flow (FR-6.2):**
+1. The browser shrinks each image with browser-image-compression 2.0.2: longest side 2400 px, about 1 MB, file type kept. The library's web worker is off, because in worker mode it loads a copy of itself from cdn.jsdelivr.net, and the admin sends nothing to third parties.
+2. Width and height are read from the shrunk file.
+3. `createImageUpload` (after `requireAdmin()`) checks the type (jpeg, png, webp) and size (10 MB). It returns a signed upload URL for `project-images/<project id>/<uuid>.<ext>`, made with the admin's own client.
+4. The browser uploads with an XHR PUT straight to Storage, never through a Vercel function, so the design's progress bar is real. The bucket's limits stay the final check.
+5. Save sends the whole list to `saveProjectImages`, which calls `save_project_images` and then removes replaced and deleted files.
+6. Files uploaded but not saved are removed by `discardUploads` when Favour saves (replaced again before saving) or leaves without saving.
+
+**Preview (decided 3 Dec 2026):**
+- The editor sends its unsaved form over a `BroadcastChannel` (`admin-preview:<id>`) to the preview tab, in the browser only. It is never sent to the server or stored, and it is gone when the tabs close.
+- The preview route calls `requireAdmin()`, is rendered per request (no-store) and noindex. It loads only the saved project, as a fallback.
+- When the editor closes or navigates away, the preview shows the saved version with a note. A never-saved project's preview says to save it once.
+- Previous and next links follow the published order, with a draft placed where it will appear.
 
 ## 5. Background jobs
 
@@ -323,7 +369,7 @@ There are no long-running workers. Three short flows run in the background, and 
 &#91;embedded content: Background jobs · 3 flows, 4 steps each\]
 
 - **Publish and refresh:** the server action refreshes only the cache tags it touched. Next.js rebuilds the page on the next visit and keeps serving the old copy until the new one is ready.
-- **New project (slice 1b, decided 17 Nov):** unknown case-study slugs are answered from a build-time allowlist (section 3), so a newly published project's URL would be a 404 until the next build. Publishing a project whose slug is new therefore calls a Vercel deploy hook, which rebuilds the site and refreshes the allowlist; edits to existing projects still refresh by cache tag without a redeploy. The deploy hook URL is a secret: it lives only in Vercel's environment variables (`VERCEL_DEPLOY_HOOK_URL`, server-only), never in the repo, GitHub or the browser.
+- **New project (slice 1b, decided 17 Nov):** unknown case-study slugs are answered from a build-time allowlist (section 3), so a newly published project's URL would be a 404 until the next build. Any change to the set of published slugs (a first publish, an unpublish, a published project's new slug, deleting a published project) therefore calls a Vercel deploy hook, which rebuilds the site and refreshes the allowlist; other edits refresh by cache tag without a redeploy (built in step 8). The deploy hook URL is a secret: it lives only in Vercel's environment variables (`VERCEL_DEPLOY_HOOK_URL`, server-only), never in the repo, GitHub or the browser.
 - **Keep-alive:** a GitHub Actions schedule calls the keep-alive route once a day at 04:17 UTC (proposed), well inside Supabase's one-week pause window. A failed run emails Favour through GitHub's normal notifications.
 - **Visitor message (slice 2):** the message is saved before any email is sent, so a Resend outage or the 100-a-day limit never loses a message. Email failures are logged and shown in the admin inbox.
 
@@ -395,7 +441,7 @@ Validated at build and start by `src/lib/env.ts`. `NEXT_PUBLIC_SUPABASE_PUBLISHA
 | ADMIN\_ENABLED | No | App, proxy | `true` in local and production; `false` or unset in previews. Unset means off, so a deployment that forgets it has no admin. When `true`, the next two are required | 1b |
 | ADMIN\_GITHUB\_ID | No | App, proxy | Favour's numeric GitHub user ID (239020475), digits only. The database copy lives in `private.settings`, set by migration; both must match | 1b |
 | ADMIN\_SESSION\_SECRET | Yes | App, proxy | Signs the last-activity cookie, at least 32 characters (`openssl rand -hex 32`). Production in Vercel (sensitive); CI makes a new one per job | 1b |
-| VERCEL\_DEPLOY\_HOOK\_URL | Yes | Server-only code | Rebuilds the site when a project with a new slug is published (section 5). Vercel env only | 1b |
+| VERCEL\_DEPLOY\_HOOK\_URL | Yes | Server-only code | Rebuilds the site when the set of published slugs changes (section 3, server actions). Must be a `https://api.vercel.com/v1/integrations/deploy/…` URL. Required in production (`VERCEL_ENV=production`), so a production build without it fails; optional locally and in CI, where the rebuild is skipped and logged. Vercel Production only, sensitive | 1b |
 | SUPABASE\_SECRET\_KEY | Yes | Local upload script (step 4), then server-only code | Step 4: uploads the resume and certificates from Favour's machine, read only from a git-ignored local file, never set in Vercel or CI. Slice 2: inserts visitor submissions and counts after the bot check | 1a (local only), 2 |
 | RATE\_LIMIT\_SALT | Yes | Server-only code | Salt for the one-way IP hash | 2 |
 | RESEND\_API\_KEY | Yes | Server-only code | Sends email | 2 |
@@ -416,6 +462,26 @@ There are two GitHub OAuth apps, because GitHub allows one callback URL per app:
 | Dev | http://localhost:3000 | http://127.0.0.1:54321/auth/v1/callback | Git-ignored `supabase/.env` (`SUPABASE_AUTH_EXTERNAL_GITHUB_CLIENT_ID`, `SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET`), read by `[auth.external.github]` in `supabase/config.toml` |
 
 Production Supabase, Authentication, URL Configuration: Site URL `https://froches.tech`; Redirect URLs exactly `https://froches.tech/auth/callback` and nothing else. Local sign-in uses the dev app and local Supabase, whose `config.toml` allows `http://localhost:3000/auth/callback` and `http://127.0.0.1:3000/auth/callback`. Previews need no redirect URL because their admin is off. The Email provider is turned off in production, so no one can create a password account. After Favour's first successful sign-in, "Allow new users to sign up" is turned off (required). Vercel Production gets `ADMIN_ENABLED=true`, `ADMIN_GITHUB_ID=239020475` and `ADMIN_SESSION_SECRET`; Preview gets `ADMIN_ENABLED=false` or nothing.
+
+### Admin projects setup (Favour runs these; step 8)
+
+1. Vercel, Project, Settings, Git, Deploy Hooks: create a hook named `admin-publish` for branch `main` and copy its URL.
+2. Vercel environment variables: `VERCEL_DEPLOY_HOOK_URL` = that URL, Production only, sensitive. Set it before merging; the production build requires it.
+3. After merging: `npx supabase db push --dry-run` (it lists `20261203000001_admin_projects.sql`), then `npx supabase db push`. No seed.
+4. After the deploy, check that every admin response is no-store and noindex, and never served from Vercel's cache:
+
+```bash
+curl -sI https://froches.tech/admin/sign-in | grep -iE '^(HTTP|cache-control|x-robots-tag|x-vercel-cache)'
+curl -sI https://froches.tech/admin/denied  | grep -iE '^(HTTP|cache-control|x-robots-tag|x-vercel-cache)'
+curl -sI https://froches.tech/admin         | grep -iE '^(HTTP|cache-control|x-robots-tag|location)'
+```
+
+Each must show `cache-control: private, no-cache, no-store, max-age=0, must-revalidate` and `x-robots-tag: noindex, nofollow`. `x-vercel-cache` must be absent or `MISS`, never `HIT`. `/admin` answers 307 to `/admin/sign-in` when signed out.
+
+5. On the phone:
+   - make a test draft and check its URL is 404
+   - publish it; after 2 to 3 minutes (the rebuild) its page opens
+   - unpublish and delete it
 
 ### Production setup (Favour runs these; Claude Code runs no remote command)
 
@@ -446,7 +512,19 @@ Every PR to v2 or main must pass five gates: code checks, unit and component tes
 | End-to-end | Playwright, desktop Chromium and a mobile WebKit profile | Home to case study and back keeps scroll position; resume and old resume URL redirect; draft slug gives 404; command palette; full run with reduce-motion on; SEO (`tests/e2e/seo.spec.ts`): on every public page the title, description, canonical, one Open Graph image that returns a PNG, a matching Twitter card, home JSON-LD, robots.txt and sitemap.xml contents, no `X-Robots-Tag` on a non-Vercel build, an unknown slug's share image is 404, and the footer's privacy link | 1a |
 | Accessibility | @axe-core/playwright on every public page | No serious or critical violations | 1a |
 | Performance | Lighthouse CI, mobile preset, on /, /projects and one case study | Performance 90+, accessibility, best practices and SEO 100 | 1a |
-| Admin journeys | Playwright against local Supabase with e2e test accounts (local and CI only) | Step 7 (`tests/e2e/admin.spec.ts`): signed out goes to sign-in with a 307; another GitHub account and an email account are signed out and shown the denied page; sign-out; 7-day expiry; a signed-in admin skips sign-in; `no-store` and `noindex` on every admin response; the app writes the session cookies httpOnly; public pages set no cookie even for a signed-in admin; axe on sign-in, denied and home in light and dark. Later steps: create draft, preview, publish, page refreshes, reorder, image alt required, resume upload | 1b |
+| Admin journeys | Playwright against local Supabase with e2e test accounts (local and CI only) | Step 7 (`tests/e2e/admin.spec.ts`): signed out goes to sign-in with a 307; another GitHub account and an email account are signed out and shown the denied page; sign-out; 7-day expiry; a signed-in admin skips sign-in; `no-store` and `noindex` on every admin response; the app writes the session cookies httpOnly; public pages set no cookie even for a signed-in admin; axe on sign-in, denied and home in light and dark. Step 8, read-only on both browsers: axe on the projects list, editor, images and preview in both themes; the back-button guard. Step 8, writing (`tests/e2e/admin-content.spec.ts`, Playwright project `admin-content`, run after the public projects, one test at a time, at 360 px and desktop):
+- a new draft stays 404 and off `/projects`
+- required-field errors and focus
+- publishing lists it on `/projects` while its own page waits for the rebuild
+- reorder, on the list and on `/projects`
+- a 5th featured project is refused
+- images: the alt-text error, upload, reorder, replace (the old file is gone), delete
+- unsaved changes: link, back button and closing the tab
+- preview of unsaved changes, then the saved version
+- delete removes the project and its files
+- editing a published project refreshes its page, `<title>`, `og:title` and share image within 60 seconds
+
+Axe runs on every screen in both themes. Step 9: resume upload | 1b |
 | Admin unit tests | Vitest, with the real @supabase/ssr client against a stubbed Auth server | `isAdminUser`, the activity cookie (signing, tampering, the 7-day edge, clock skew), every row of the proxy gate, `requireAdmin()` (admin, another GitHub user, an email user, no session, expired, admin off), the sign-in and callback routes (PKCE, httpOnly cookies, non-admin sign-out, `signup_disabled`, no open redirect), sign-out, the admin env rules | 1b |
 
 CI cannot complete a real GitHub OAuth sign-in. Before each e2e run, `tests/e2e/global-setup.ts` loads `tests/e2e/fixtures/admin-users.sql` into local Supabase with `psql`, refusing any host but 127.0.0.1 or localhost. The fixture holds three password accounts: Favour's test twin with the GitHub identity 239020475, another GitHub account and an email-only account. It is not a migration and not in `seed.sql`, so `db push --include-seed` never sends it to production. Each test signs in afresh with `signInWithPassword` through @supabase/ssr on an in-memory cookie jar, then gives the browser exactly those cookies plus a signed activity cookie (`tests/e2e/admin-session.ts`). No test-only code ships in the app. The real GitHub round trip is covered by the unit tests and a manual sign-in with the dev OAuth app. Local `config.toml` raises `sign_in_sign_ups` to 300 per five minutes so these sign-ins never hit the rate limit.
@@ -493,7 +571,7 @@ All sixteen decisions were approved by Favour on 13 Nov 2026. Items marked New a
 ### New libraries
 
 - [x] New for slice 1a: zod, embla-carousel-react, @vercel/analytics, vitest with @vitejs/plugin-react, jsdom and Testing Library, Playwright with axe, Lighthouse CI, husky, lint-staged, commitlint.
-- [x] New for slice 1b: browser-image-compression, which shrinks images in the browser before upload because Supabase image transformations are unavailable on the Free plan ([source](https://supabase.com/docs/guides/platform/org-based-billing)).
+- [x] New for slice 1b: browser-image-compression 2.0.2 (with its one dependency, uzip 0.20201231.0; MIT), which shrinks images in the browser before upload because Supabase image transformations are unavailable on the Free plan ([source](https://supabase.com/docs/guides/platform/org-based-billing)). Its web worker is off, so nothing loads from a CDN.
 - [x] New for slice 2: resend, @marsidev/react-turnstile, @vercel/speed-insights.
 
 ### Services and environments
