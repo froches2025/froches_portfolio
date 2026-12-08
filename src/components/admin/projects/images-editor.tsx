@@ -278,8 +278,13 @@ export function ImagesEditor({
       uploaded.current.clear();
       if (orphans.length > 0) void discardUploads(projectId, orphans);
       setBaseline(items);
-      showToast({ kind: "saved", message: result.message ?? "" });
-      router.refresh();
+      // Back to the project editor (decided 5 Dec 2026). This also means the
+      // images screen always starts from the server's list, with every
+      // image's id: staying here after a save once sent saved images again
+      // without ids, which deleted their files.
+      router.push(
+        `/admin/projects/${projectId}?saved=${encodeURIComponent(TOAST.imagesSaved)}`,
+      );
     });
   }
 

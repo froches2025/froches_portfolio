@@ -27,8 +27,14 @@ async function ImagesContent({
   const { id } = await params;
   const project = await getAdminProject(id);
   if (!project) notFound();
+  // Next.js keeps visited pages alive (React Activity) and restores their
+  // state; the key makes a changed image list start fresh, with every id.
+  const savedList = project.project_images
+    .map((image) => `${image.id}:${image.storage_path}`)
+    .join(",");
   return (
     <ImagesEditor
+      key={savedList}
       projectId={project.id}
       title={project.title}
       images={project.project_images}

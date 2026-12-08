@@ -10,6 +10,7 @@ export const TOAST = {
   saveFailed:
     "Couldn’t save. Your changes are still here; check your connection and try again.",
   featuredLimit: "Only 4 projects can be featured. Remove a star first.",
+  imagesSaved: "Images saved.",
   deletedFilesLeft:
     "Deleted. Some image files could not be removed; they are no longer shown.",
 } as const;
