@@ -7,6 +7,8 @@ import { adminHeaders, robotsHeaders } from "./src/lib/seo/indexing";
 
 const serverEnv = parseServerEnv(process.env);
 
+const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
 // Only our own Supabase Storage public files may go through next/image.
 const storagePattern = new URL(
   "/storage/v1/object/public/**",
@@ -19,6 +21,11 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   images: {
     remotePatterns: [storagePattern],
+    // next/image refuses upstream images on private addresses (SSRF
+    // protection). Local and CI Supabase run on 127.0.0.1, so gallery images
+    // never loaded there; allow it only when Storage itself is on this
+    // machine. Production's Storage host is public, so this stays false.
+    dangerouslyAllowLocalIP: LOCAL_HOSTS.has(storagePattern.hostname),
   },
   // Previews send noindex so only production is indexed (FR-10.2). The admin
   // and its sign-in routes are never indexed or cached anywhere (FR-5.2).
