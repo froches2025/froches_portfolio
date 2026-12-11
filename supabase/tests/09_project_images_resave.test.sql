@@ -54,11 +54,12 @@ select is(public.save_project_images((select id from ids), jsonb_build_array(
   jsonb_build_object('storage_path', (select id from ids)::text || '/c.png', 'alt', 'C', 'width', 1, 'height', 1)
 )), '{}'::text[], 'adding a third image while resending the others frees nothing');
 
--- Replacing and deleting still free exactly the right files.
-select is(public.save_project_images((select id from ids), jsonb_build_array(
+-- Replacing and deleting still free exactly the right files. They come back
+-- in hash order, so they are sorted before comparing.
+select is((select array_agg(path order by path) from unnest(public.save_project_images((select id from ids), jsonb_build_array(
   jsonb_build_object('id', (select id from first_ids where storage_path like '%/a.png'),
     'storage_path', (select id from ids)::text || '/c.png', 'alt', 'A now C', 'width', 1, 'height', 1)
-)), array[(select id from ids)::text || '/a.png', (select id from ids)::text || '/b.png'],
+))) as path), array[(select id from ids)::text || '/a.png', (select id from ids)::text || '/b.png'],
   'replacing a with c (already listed) and dropping b frees a and b, never c');
 select is((select array_agg(storage_path) from public.project_images where project_id = (select id from ids)),
   array[(select id from ids)::text || '/c.png'], 'one row remains, pointing at c');

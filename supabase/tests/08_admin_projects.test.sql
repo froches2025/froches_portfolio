@@ -154,8 +154,11 @@ select results_eq(
   $$values ('First'::text, null::text, 1), ('Second'::text, 'A caption'::text, 2)$$,
   'the images are stored in order, and a blank caption is null'
 );
+-- The freed files are a set: the function returns them in hash order, which
+-- depends on the random project id, so they are sorted before comparing
+-- (failed on main 11 Dec 2026 when the order came out the other way).
 select is(
-  public.save_project_images(
+  (select array_agg(path order by path) from unnest(public.save_project_images(
     (select id from ids where slug = 'test-draft-a'),
     jsonb_build_array(
       jsonb_build_object(
@@ -165,10 +168,10 @@ select is(
       jsonb_build_object('storage_path', (select id from ids where slug = 'test-draft-a')::text || '/four.png',
         'alt', 'Fourth', 'width', 10, 'height', 10)
     )
-  ),
+  )) as path),
   array[
-    (select id from ids where slug = 'test-draft-a')::text || '/two.png',
-    (select id from ids where slug = 'test-draft-a')::text || '/one.png'
+    (select id from ids where slug = 'test-draft-a')::text || '/one.png',
+    (select id from ids where slug = 'test-draft-a')::text || '/two.png'
   ],
   'replacing one image and dropping another returns both old files'
 );
