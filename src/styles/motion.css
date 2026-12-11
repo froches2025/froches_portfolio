@@ -13,6 +13,10 @@
 .mi-btn:active {
   transform: translateY(0) scale(0.97);
 }
+/* A button that does nothing should not look pressable. */
+.mi-btn:is(:disabled, [aria-disabled="true"]):is(:hover, :active) {
+  transform: none;
+}
 
 .mi-link {
   text-decoration: none;

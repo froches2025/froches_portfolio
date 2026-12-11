@@ -40,7 +40,7 @@ export const iconButton =
   "mi-btn flex size-11 flex-none cursor-pointer items-center justify-center rounded-sm border border-line text-ink disabled:cursor-default disabled:opacity-40";
 
 export const primaryButton =
-  "mi-btn flex h-[52px] cursor-pointer items-center justify-center gap-2 rounded-md bg-accent-fill px-5 text-[17px] font-bold text-on-accent disabled:cursor-default disabled:opacity-60";
+  "mi-btn flex h-[52px] cursor-pointer items-center justify-center gap-2 rounded-md bg-accent-fill px-5 text-[17px] font-bold text-on-accent disabled:cursor-default disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60";
 
 export const secondaryButton =
   "mi-btn flex h-[52px] cursor-pointer items-center justify-center gap-2 rounded-md border border-line px-5 text-[17px] font-semibold text-ink disabled:cursor-default disabled:opacity-60";
