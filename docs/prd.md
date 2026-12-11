@@ -82,7 +82,7 @@ Fifty-two requirements in 11 groups. Every commit and PR cites the FR numbers it
 | FR-2.1 | Projects page lists published projects in Favour's manual order, each with cover image, title, one-liner, year and stack tags. | 1 |
 | FR-2.2 | Each project has: title, slug, one-liner, year, status (live, in development, archived), live URL, repo URL, stack tags and cover image. | 1 |
 | FR-2.3 | Case study page shows up to 8 sections: problem, my role, stack, approach or architecture, challenges, outcome or metrics, links, gallery. Empty sections are hidden, never shown blank. | 1 |
-| FR-2.4 | Gallery is a slideshow inspired by olaolu.dev/work/conectar: swipe on phones, arrow keys and buttons on desktop, caption and required alt text per image. | 1 |
+| FR-2.4 | Gallery is a slideshow inspired by olaolu.dev/work/conectar: swipe on phones, arrow keys and buttons on desktop, caption and required alt text per image. With two or more images it advances every 5 seconds and loops, inspired by olaolu.dev's project slideshows. A visible Pause/Play button stops and starts it (WCAG 2.2.2). Hover and keyboard focus pause it until they end; touch, a swipe, the arrow keys or the previous and next buttons stop it until Play. It also pauses while off screen or in a hidden tab. Under prefers-reduced-motion it never starts by itself; Play is still offered and slides change without animation. One image: no autoplay and no controls (updated 11 Dec 2026). | 1 |
 | FR-2.5 | Draft projects never appear publicly: not listed, not in the sitemap, and their URL returns 404. | 1 |
 | FR-2.6 | Case study page links to the previous and next project in the manual order. | 1 |
 
@@ -291,6 +291,7 @@ The biggest risk is the domain: everything Favour has deployed sits under froche
 - [x] X (x.com/froches\_) is included in social links.
 - [x] Command palette is kept (FR-1.6), moved into slice 1a.
 - [x] Deleting a project deletes its image files.
+- [x] Case-study gallery autoplay (FR-2.4), Save disabled when nothing changed, and draft mode for the signed-in admin so Vercel does not cache admin pages (11 Dec 2026).
 
 ### Sources
 
