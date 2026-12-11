@@ -238,6 +238,7 @@ export function ImagesEditor({
   }
 
   function save() {
+    if (!dirty) return;
     const missing: Record<number, string> = {};
     items.forEach((item, index) => {
       if (!item.alt.trim()) missing[index] = MESSAGES.alt;
@@ -490,6 +491,11 @@ export function ImagesEditor({
       <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface">
         <div className="mx-auto flex max-w-[560px] flex-col gap-2.5 px-4 pt-3 pb-6">
           <Toast toast={toast} />
+          {dirty ? null : (
+            <p id="ie-save-status" className="text-[13px] text-muted">
+              No changes to save
+            </p>
+          )}
           <div className="flex gap-2.5">
             <button
               type="button"
@@ -502,6 +508,9 @@ export function ImagesEditor({
             <button
               type="button"
               disabled={saving || uploads.length > 0}
+              // aria-disabled keeps it focusable, with its reason read out.
+              aria-disabled={!dirty || undefined}
+              aria-describedby={dirty ? undefined : "ie-save-status"}
               onClick={save}
               className={`${primaryButton} flex-1`}
             >

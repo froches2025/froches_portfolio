@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, draftMode } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   ACTIVITY_COOKIE,
@@ -30,5 +30,15 @@ export async function signOut() {
     ...activityCookieOptions(),
     maxAge: 0,
   });
+  // Ends the cache bypass with the session (src/lib/auth/draft-mode.ts).
+  (await draftMode()).disable();
   redirect(SIGN_IN_PATH);
+}
+
+// Called by DraftModeKeeper when a signed-in admin's bypass cookie is missing
+// or out of date: after a browser restart, or after any deploy, since each
+// build has a new bypass token.
+export async function enableDraftMode() {
+  await requireAdmin();
+  (await draftMode()).enable();
 }

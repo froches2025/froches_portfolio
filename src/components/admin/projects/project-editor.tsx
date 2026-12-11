@@ -193,6 +193,9 @@ export function ProjectEditor({
   }
 
   function save() {
+    // Enter in a field submits the form too; with nothing changed it does
+    // nothing, like the button.
+    if (!dirty) return;
     showToast(null);
     startSaving(async () => {
       const result = await saveProject(id, values);
@@ -591,7 +594,11 @@ export function ProjectEditor({
                   ? "Unsaved changes. Saving updates the live page within a minute."
                   : "Unsaved changes."}
               </p>
-            ) : null}
+            ) : (
+              <p id="pe-save-status" className="text-[13px] text-muted">
+                No changes to save
+              </p>
+            )}
             <div className="flex gap-2.5">
               <Link
                 href={`/admin/projects/${id ?? "new"}/preview`}
@@ -602,9 +609,13 @@ export function ProjectEditor({
                 <EyeIcon />
                 Preview
               </Link>
+              {/* aria-disabled rather than disabled, so the button stays
+                  focusable and its reason is read out. */}
               <button
                 type="submit"
                 disabled={saving}
+                aria-disabled={!dirty || undefined}
+                aria-describedby={dirty ? undefined : "pe-save-status"}
                 className={`${primaryButton} flex-1`}
               >
                 Save changes

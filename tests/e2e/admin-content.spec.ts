@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import {
   expect,
+  request,
   test,
   type Locator,
   type Page,
@@ -106,9 +107,19 @@ function objectMimetype(src: string | null): string {
   ).trim();
 }
 
+// As a visitor, without the admin's cookies: a signed-in admin runs in draft
+// mode, which skips the cache, so page.request would see every change at
+// once and hide a broken refresh by cache tag (FR-6.4).
 async function publicText(page: Page, path: string) {
-  const response = await page.request.get(path);
-  return { status: response.status(), text: await response.text() };
+  const visitor = await request.newContext({
+    baseURL: new URL(page.url()).origin,
+  });
+  try {
+    const response = await visitor.get(path);
+    return { status: response.status(), text: await response.text() };
+  } finally {
+    await visitor.dispose();
+  }
 }
 
 for (const [label, viewport] of VIEWPORTS) {
@@ -315,9 +326,16 @@ for (const [label, viewport] of VIEWPORTS) {
       await axeBothThemes(page, testInfo, `images-saved-${label}`);
 
       // The production bug (5 Dec 2026): saving the list again deleted the
-      // files. Open the screen again, save without changes, and check.
+      // files. Open the screen again: with nothing changed, Save does
+      // nothing. Change only the alt text, so the saved image is sent again.
       await openImages();
       await expect(alts).toHaveCount(1);
+      const unchanged = page.getByRole("button", { name: "Save", exact: true });
+      await expect(unchanged).toHaveAttribute("aria-disabled", "true");
+      // The editor's own status line can still be in the DOM, hidden, so
+      // check the description Save itself carries.
+      await expect(unchanged).toHaveAccessibleDescription("No changes to save");
+      await alts.first().fill("An orange test image, saved again");
       await save();
       await openImages();
       await expectFilesLoad(page, thumbs, 1);
@@ -571,11 +589,13 @@ test.describe("a published gallery", () => {
 
   // Images that only saved are not enough (5 Dec 2026: production rows pointed
   // at deleted files). The public case study must load and decode them.
-  test("shows an uploaded image on the public case study", async ({
+  // Two images, so the same visit checks autoplay (FR-2.4).
+  test("shows uploaded images on the public case study, which play and pause", async ({
     page,
     context,
   }) => {
     const alt = `Public gallery check ${RUN}`;
+    const alt2 = `Public gallery check two ${RUN}`;
     await signInAs(context, "admin");
     await page.goto("/admin/projects");
     await page
@@ -593,9 +613,13 @@ test.describe("a published gallery", () => {
       page.waitForEvent("filechooser"),
       page.getByRole("button", { name: "Add images" }).click(),
     ]);
-    await chooser.setFiles(IMAGE);
-    await expect(page.getByRole("progressbar")).toHaveCount(0);
-    await page.getByLabel("Alt text (required)").last().fill(alt);
+    await chooser.setFiles([IMAGE, IMAGE_2]);
+    // Two files compress and upload one after the other.
+    await expect(page.getByRole("progressbar")).toHaveCount(0, {
+      timeout: 30_000,
+    });
+    await page.getByLabel("Alt text (required)").nth(-2).fill(alt);
+    await page.getByLabel("Alt text (required)").last().fill(alt2);
     await save();
 
     try {
@@ -620,18 +644,54 @@ test.describe("a published gallery", () => {
       const response = await visitor.request.get(src);
       expect(response.status(), src).toBe(200);
       expect(response.headers()["content-type"]).toMatch(/^image\//);
+
+      // Autoplay: it moves on by itself within 5 seconds (plus slack), and
+      // Pause holds it. The mouse stays off the gallery, as hover pauses it.
+      const gallery = visitor.getByRole("region", { name: /screenshots/ });
+      const position = gallery.getByText(/^\d+ of \d+$/);
+      await gallery.scrollIntoViewIfNeeded();
+      const first = await position.textContent();
+      await expect(position).not.toHaveText(first!, { timeout: 8000 });
+      await gallery.getByRole("button", { name: "Pause slideshow" }).click();
+      await visitor.mouse.move(0, 0);
+      const paused = await position.textContent();
+      await visitor.waitForTimeout(6000);
+      await expect(position).toHaveText(paused!);
+      await expect(
+        gallery.getByRole("button", { name: "Play slideshow" }),
+      ).toBeVisible();
       await visitor.close();
+
+      // Under reduced motion it never starts; Play is offered instead.
+      const reducedContext = await page
+        .context()
+        .browser()!
+        .newContext({ reducedMotion: "reduce" });
+      const still = await reducedContext.newPage();
+      await still.goto(
+        new URL("/projects/froches-pepper-sauce", page.url()).href,
+      );
+      const stillGallery = still.getByRole("region", { name: /screenshots/ });
+      await stillGallery.scrollIntoViewIfNeeded();
+      await expect(
+        stillGallery.getByRole("button", { name: "Play slideshow" }),
+      ).toBeVisible();
+      await still.waitForTimeout(6000);
+      await expect(stillGallery.getByText(/^\d+ of \d+$/)).toHaveText(/^1 of /);
+      await reducedContext.close();
     } finally {
       // Put the gallery back as it was.
       await page.getByRole("link", { name: /^Images/ }).click();
-      // Delete the image this test added, found by its alt text.
-      const added = page.getByRole("listitem").filter({
-        has: page
-          .getByLabel("Alt text (required)")
-          .and(page.locator(`[value="${alt}"]`)),
-      });
-      await expect(added).toHaveCount(1);
-      await added.getByRole("button", { name: /^Delete / }).click();
+      // Delete the images this test added, found by their alt text.
+      for (const text of [alt, alt2]) {
+        const added = page.getByRole("listitem").filter({
+          has: page
+            .getByLabel("Alt text (required)")
+            .and(page.locator(`[value="${text}"]`)),
+        });
+        await expect(added).toHaveCount(1);
+        await added.getByRole("button", { name: /^Delete / }).click();
+      }
       await save();
     }
   });

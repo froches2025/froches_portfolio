@@ -4,6 +4,7 @@ import { isActivityFresh, readActivity, signActivity } from "./activity";
 import { isAdminUser } from "./admin";
 import { decideAdminRequest } from "./admin-gate";
 import { ACTIVITY_COOKIE, activityCookieOptions } from "./cookies";
+import { BYPASS_COOKIE, clearBypassCookie } from "./draft-mode";
 
 export type AdminConfig = {
   githubId: string | undefined;
@@ -55,6 +56,8 @@ export async function adminProxy(
       ...activityCookieOptions(),
       maxAge: 0,
     });
+    // Ends the admin's cache bypass with the session (expiry, another account).
+    if (request.cookies.has(BYPASS_COOKIE)) clearBypassCookie(response);
   } else if (activityValue) {
     response.cookies.set(
       ACTIVITY_COOKIE,
