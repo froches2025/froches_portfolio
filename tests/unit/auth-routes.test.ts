@@ -13,6 +13,13 @@ import {
   type FakeUser,
 } from "./helpers/auth";
 
+// draftMode() needs Next's request context; the route only calls enable().
+const draft = vi.hoisted(() => ({ enable: vi.fn(), disable: vi.fn() }));
+vi.mock("next/headers", async (original) => ({
+  ...(await original<typeof import("next/headers")>()),
+  draftMode: async () => ({ ...draft, isEnabled: false }),
+}));
+
 const { POST: signIn } = await import("@/app/auth/sign-in/route");
 const { GET: callback } = await import("@/app/auth/callback/route");
 
@@ -20,6 +27,7 @@ const VERIFIER = "sb-127-auth-token-code-verifier";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
 
 describe("POST /auth/sign-in (FR-5.1)", () => {
@@ -122,12 +130,19 @@ describe("GET /auth/callback (FR-5.1)", () => {
     }
   });
 
+  it("turns on draft mode for Favour, so Vercel does not cache admin pages", async () => {
+    stubExchange(adminUser());
+    await callback(await callbackRequest());
+    expect(draft.enable).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["another GitHub account", otherGithubUser],
     ["an email account", emailUser],
   ])("signs out %s at once and shows the denied page", async (_, make) => {
     const { calls } = stubExchange(make());
     const response = await callback(await callbackRequest());
+    expect(draft.enable).not.toHaveBeenCalled();
     expect(response.headers.get("location")).toBe(
       "http://localhost:3000/admin/denied",
     );

@@ -1,3 +1,4 @@
+import { draftMode } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { signActivity } from "@/lib/auth/activity";
 import { isAdminUser } from "@/lib/auth/admin";
@@ -41,6 +42,9 @@ export async function GET(request: NextRequest) {
     return applyTo(to(DENIED_PATH));
   }
 
+  // Draft mode keeps Vercel from caching signed-in admin pages (see
+  // src/lib/auth/draft-mode.ts). Next adds its cookie to this response.
+  (await draftMode()).enable();
   const response = applyTo(to(ADMIN_HOME_PATH));
   if (serverEnv.ADMIN_SESSION_SECRET) {
     response.cookies.set(

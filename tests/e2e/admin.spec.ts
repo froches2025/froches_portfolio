@@ -129,6 +129,36 @@ test.describe("signed in as Favour", () => {
     await expectAdminRedirectsToSignIn(page);
   });
 
+  // Draft mode keeps Vercel from caching signed-in admin pages
+  // (src/lib/auth/draft-mode.ts). The test session starts without it, as
+  // after a browser restart, so the keeper must turn it on by itself.
+  test("a signed-in admin gets the cache bypass, and sign out ends it", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    test.skip(
+      browserName === "webkit",
+      "WebKit refuses Next's Secure draft-mode cookie on http://localhost",
+    );
+    const bypass = async () =>
+      (await context.cookies()).find(
+        (cookie) => cookie.name === "__prerender_bypass",
+      );
+    await signInAs(context, "admin");
+    await page.goto("/admin");
+    await expect.poll(bypass).toMatchObject({ httpOnly: true, path: "/" });
+    // With the cookie, admin pages render without the keeper.
+    const response = await page.goto("/admin/projects");
+    expect(response?.headers()["cache-control"]).toContain("no-store");
+    await waitForHydration(page);
+    await page.goto("/admin");
+    await waitForHydration(page);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/admin\/sign-in$/);
+    expect(await bypass()).toBeUndefined();
+  });
+
   test("7 days without admin use signs Favour out", async ({
     page,
     context,

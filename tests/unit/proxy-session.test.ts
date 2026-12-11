@@ -141,6 +141,36 @@ describe("adminProxy (FR-5.1, FR-5.3)", () => {
     },
   );
 
+  it("clears the draft-mode cookie when the session expires", async () => {
+    const user = adminUser();
+    stubAuthServer(user);
+    const expired = new NextRequest(
+      new URL("/admin", "http://localhost:3000"),
+      {
+        headers: {
+          cookie: `${AUTH_COOKIE}=${sessionCookie(user)}; admin_activity=${signActivity(NOW - 7 * 86_400_000, SECRET)}; __prerender_bypass=token`,
+        },
+      },
+    );
+    const response = await adminProxy(expired, config, NOW);
+    const bypass = cleared(response, "__prerender_bypass");
+    expect(bypass?.attributes).toEqual(
+      expect.arrayContaining(["path=/", "max-age=0"]),
+    );
+  });
+
+  it("keeps the draft-mode cookie for an active admin", async () => {
+    const user = adminUser();
+    stubAuthServer(user);
+    const active = new NextRequest(new URL("/admin", "http://localhost:3000"), {
+      headers: {
+        cookie: `${AUTH_COOKIE}=${sessionCookie(user)}; admin_activity=${signActivity(NOW, SECRET)}; __prerender_bypass=token`,
+      },
+    });
+    const response = await adminProxy(active, config, NOW);
+    expect(cleared(response, "__prerender_bypass")).toBeUndefined();
+  });
+
   it("signs the admin out when the activity cookie is forged", async () => {
     const user = adminUser();
     stubAuthServer(user);

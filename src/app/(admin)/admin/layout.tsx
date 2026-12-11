@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { Suspense } from "react";
+import { DraftModeKeeper } from "@/components/admin/draft-mode-keeper";
 import { MotionPreferenceProvider } from "@/components/motion/motion-preference";
 
 // FR-5.2: never indexed and never cached (next.config.ts also sends both
@@ -27,5 +29,14 @@ export default async function AdminLayout({
   // Its own MotionPreferenceProvider marks low-power devices, so the CSS
   // press states switch off there too (src/styles/motion.css). Each screen
   // chooses its own frame: AdminColumn, or the public shell for the preview.
-  return <MotionPreferenceProvider>{children}</MotionPreferenceProvider>;
+  // DraftModeKeeper keeps signed-in pages out of Vercel's cache
+  // (src/lib/auth/draft-mode.ts).
+  return (
+    <MotionPreferenceProvider>
+      {children}
+      <Suspense fallback={null}>
+        <DraftModeKeeper />
+      </Suspense>
+    </MotionPreferenceProvider>
+  );
 }
