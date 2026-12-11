@@ -123,6 +123,10 @@ describe("toastFromParam", () => {
       kind: "saved",
       message: TOAST.savedDraft,
     });
+    expect(toastFromParam("Images saved.")).toEqual({
+      kind: "saved",
+      message: "Images saved.",
+    });
     expect(toastFromParam("You have been hacked")).toBeUndefined();
     expect(toastFromParam(TOAST.saveFailed)).toBeUndefined();
     expect(toastFromParam(undefined)).toBeUndefined();

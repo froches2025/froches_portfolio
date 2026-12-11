@@ -12,6 +12,9 @@ begin;
 -- Projects an earlier, interrupted run of admin-content.spec.ts left behind
 -- (their slugs start with "e2e-"); image rows go with them.
 delete from public.projects where slug like 'e2e-%';
+-- An image the public-gallery check adds to a seeded project, if that run
+-- was interrupted before it removed it again.
+delete from public.project_images where alt like 'Public gallery check %';
 
 delete from auth.users where email like '%@e2e.test';
 -- A real local GitHub sign-in (README, "Admin sign-in locally") holds the same

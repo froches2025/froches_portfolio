@@ -1,4 +1,11 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { TOAST } from "../../src/lib/admin/messages";
 import { signInAs } from "./admin-session";
 import { expectNoSeriousViolations } from "./axe";
@@ -67,6 +74,36 @@ async function waitedFor(
     description: `${label}: ${Date.now() - start} ms`,
   });
   console.log(`refresh ${label}: ${Date.now() - start} ms`);
+}
+
+// Every listed image has a file that loads and decodes, in the page and
+// when fetched directly.
+async function expectFilesLoad(page: Page, images: Locator, count: number) {
+  await expect(images).toHaveCount(count);
+  for (const image of await images.all()) {
+    await expect
+      .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+    const src = await image.getAttribute("src");
+    expect((await page.request.get(src!)).status(), src!).toBe(200);
+  }
+}
+
+// What Storage recorded as the file's type, read from local Supabase.
+function objectMimetype(src: string | null): string {
+  const name = decodeURIComponent(
+    src!.split("/object/public/project-images/")[1],
+  );
+  return execFileSync(
+    "psql",
+    [
+      process.env.E2E_DATABASE_URL ??
+        "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+      "-Atc",
+      `select metadata->>'mimetype' from storage.objects where bucket_id = 'project-images' and name = '${name.replace(/'/g, "''")}'`,
+    ],
+    { encoding: "utf8" },
+  ).trim();
 }
 
 async function publicText(page: Page, path: string) {
@@ -230,17 +267,26 @@ for (const [label, viewport] of VIEWPORTS) {
       await axeBothThemes(page, testInfo, `projects-featured-${label}`);
     });
 
-    test("images: alt text is required, then upload, reorder, replace and delete", async ({
+    test("images: alt text is required, then upload, save again, reorder, replace and delete", async ({
       page,
       context,
     }, testInfo) => {
       await signInAs(context, "admin");
       await page.goto(editorUrl);
-      await page.getByRole("link", { name: /^Images/ }).click();
-      await expect(
-        page.getByRole("heading", { level: 1, name: `${title} images` }),
-      ).toBeVisible();
-
+      const heading = page.getByRole("heading", {
+        level: 1,
+        name: `${title} images`,
+      });
+      const openImages = async () => {
+        await page.getByRole("link", { name: /^Images/ }).click();
+        await expect(heading).toBeVisible();
+      };
+      // A successful save goes back to the editor with "Images saved."
+      const save = async () => {
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(page).toHaveURL(new RegExp(`${editorUrl}$`));
+        await expect(page.getByText(TOAST.imagesSaved)).toBeVisible();
+      };
       const addImages = async (file: string) => {
         const [chooser] = await Promise.all([
           page.waitForEvent("filechooser"),
@@ -248,9 +294,11 @@ for (const [label, viewport] of VIEWPORTS) {
         ]);
         await chooser.setFiles(file);
       };
-
-      await addImages(IMAGE);
       const alts = page.getByLabel("Alt text (required)");
+      const thumbs = page.locator("main ol li img");
+
+      await openImages();
+      await addImages(IMAGE);
       await expect(alts).toHaveCount(1);
       await expect(page.getByRole("progressbar")).toHaveCount(0);
 
@@ -263,41 +311,51 @@ for (const [label, viewport] of VIEWPORTS) {
       await axeBothThemes(page, testInfo, `images-alt-error-${label}`);
 
       await alts.first().fill("An orange test image");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByText(TOAST.savedLive)).toBeVisible();
+      await save();
       await axeBothThemes(page, testInfo, `images-saved-${label}`);
+
+      // The production bug (5 Dec 2026): saving the list again deleted the
+      // files. Open the screen again, save without changes, and check.
+      await openImages();
+      await expect(alts).toHaveCount(1);
+      await save();
+      await openImages();
+      await expectFilesLoad(page, thumbs, 1);
+      // Storage recorded the type the browser sent.
+      expect(objectMimetype(await thumbs.first().getAttribute("src"))).toBe(
+        "image/png",
+      );
 
       await addImages(IMAGE_2);
       await expect(alts).toHaveCount(2);
       await alts.nth(1).fill("A dark green test image");
       await page.getByRole("button", { name: "Move Image 2 up" }).click();
       await expect(alts.first()).toHaveValue("A dark green test image");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByText(TOAST.savedLive)).toBeVisible();
+      await save();
+      await openImages();
+      await expect(alts.first()).toHaveValue("A dark green test image");
+      await expectFilesLoad(page, thumbs, 2);
 
       // Replace the cover; its old file must be removed from Storage.
-      await page.reload();
-      const covers = page.locator("main ol li img");
-      const oldCover = await covers.first().getAttribute("src");
+      const oldCover = await thumbs.first().getAttribute("src");
       const [chooser] = await Promise.all([
         page.waitForEvent("filechooser"),
         page.getByRole("button", { name: "Replace" }).first().click(),
       ]);
       await chooser.setFiles(IMAGE);
       await expect(page.getByRole("progressbar")).toHaveCount(0);
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByText(TOAST.savedLive)).toBeVisible();
+      await save();
       expect(oldCover).toBeTruthy();
       const gone = await page.request.get(oldCover!);
       expect(gone.status(), "old cover file").toBeGreaterThanOrEqual(400);
 
+      await openImages();
+      await expectFilesLoad(page, thumbs, 2);
       await page.getByRole("button", { name: "Delete image 2" }).click();
-      await page.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByText(TOAST.savedLive)).toBeVisible();
-      await page.reload();
-      await expect(alts).toHaveCount(1);
-      coverUrl = (await covers.first().getAttribute("src")) ?? "";
-      expect((await page.request.get(coverUrl)).status()).toBe(200);
+      await save();
+      await openImages();
+      await expectFilesLoad(page, thumbs, 1);
+      coverUrl = (await thumbs.first().getAttribute("src")) ?? "";
     });
 
     test("unsaved changes ask before leaving by link, back button or closing", async ({
@@ -505,5 +563,76 @@ test.describe("editing a published project", () => {
     await waitedFor(testInfo, "restored page", () =>
       page60("<title>Froches Pepper Sauce · Favour Michael</title>"),
     );
+  });
+});
+
+test.describe("a published gallery", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  // Images that only saved are not enough (5 Dec 2026: production rows pointed
+  // at deleted files). The public case study must load and decode them.
+  test("shows an uploaded image on the public case study", async ({
+    page,
+    context,
+  }) => {
+    const alt = `Public gallery check ${RUN}`;
+    await signInAs(context, "admin");
+    await page.goto("/admin/projects");
+    await page
+      .getByRole("link", { name: "Froches Pepper Sauce", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/admin\/projects\/[0-9a-f-]{36}$/);
+    const editor = new URL(page.url()).pathname;
+    const save = async () => {
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`${editor}$`));
+      await expect(page.getByText(TOAST.imagesSaved)).toBeVisible();
+    };
+    await page.getByRole("link", { name: /^Images/ }).click();
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("button", { name: "Add images" }).click(),
+    ]);
+    await chooser.setFiles(IMAGE);
+    await expect(page.getByRole("progressbar")).toHaveCount(0);
+    await page.getByLabel("Alt text (required)").last().fill(alt);
+    await save();
+
+    try {
+      const visitor = await page.context().browser()!.newPage();
+      await expect
+        .poll(async () => {
+          await visitor.goto(
+            new URL("/projects/froches-pepper-sauce", page.url()).href,
+          );
+          return visitor.getByRole("img", { name: alt }).count();
+        }, WITHIN_A_MINUTE)
+        .toBeGreaterThan(0);
+      const image = visitor.getByRole("img", { name: alt }).first();
+      await image.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0);
+      // The optimised copy the gallery asks for is a real image too.
+      const src = await image.evaluate(
+        (img: HTMLImageElement) => img.currentSrc,
+      );
+      const response = await visitor.request.get(src);
+      expect(response.status(), src).toBe(200);
+      expect(response.headers()["content-type"]).toMatch(/^image\//);
+      await visitor.close();
+    } finally {
+      // Put the gallery back as it was.
+      await page.getByRole("link", { name: /^Images/ }).click();
+      // Delete the image this test added, found by its alt text.
+      const added = page.getByRole("listitem").filter({
+        has: page
+          .getByLabel("Alt text (required)")
+          .and(page.locator(`[value="${alt}"]`)),
+      });
+      await expect(added).toHaveCount(1);
+      await added.getByRole("button", { name: /^Delete / }).click();
+      await save();
+    }
   });
 });

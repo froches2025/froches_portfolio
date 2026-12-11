@@ -179,7 +179,7 @@ The fact cards on About (FR-3.3). The distance card is not a row: its content is
 | `move_featured_project(id, up)` | The same for `featured_order`, among featured projects |
 | `set_project_featured(id, featured)` | On: last place on home, drafts refused, a 5th refused. Off: closes the gap so the order stays 1..n |
 | `delete_project(id)` | Closes the featured gap, deletes the row (images cascade), returns the image file paths |
-| `save_project_images(project_id, images jsonb)` | Saves the whole image list in one transaction: deletes missing rows, updates listed ones (a new path means a replaced file), inserts new ones, rewrites `sort_order` 1..n. A new path must be under `<project id>/` and exist in the bucket. Returns the paths no longer used |
+| `save_project_images(project_id, images jsonb)` | Saves the whole image list in one transaction: deletes missing rows, updates listed ones (a new path means a replaced file), inserts new ones, rewrites `sort_order` 1..n. A new path must be under `<project id>/` and exist in the bucket. Returns the paths no longer used. Since 8 Dec 2026 (migration `20261208000001_fix_project_images.sql`): an item sent without its id but with an existing image's path updates that row, and a path the saved list still uses is never returned as unused |
 
 pgTAP: `supabase/tests/08_admin_projects.test.sql` (each function as admin, non-admin and visitor; moves, featuring, gaps, image saves, refused paths, the new rule).
 
@@ -298,7 +298,7 @@ Measured locally: changes appear within about 0.1 to 6 seconds. The e2e tests ho
 
 **Deploy hook.** A first publish, an unpublish, a published project's new slug or deleting a published project changes the set of published slugs. `triggerDeploy()` (`src/lib/admin/deploy-hook.ts`) then calls the Vercel deploy hook, so the slug allowlist and prerendered pages are rebuilt. The toast says the page updates in 2 to 3 minutes.
 
-A failed hook does not undo the save; the toast says to save again. The hook URL is never logged.
+If a call fails (an error status, no answer within 10 s, or a network error), it is tried once more after 1.5 s; only if both fail does the toast say to save again (added 8 Dec 2026, after a first publish failed once in production). A failed hook never undoes the save. Each attempt is logged as `deploy hook started (...)` or `deploy hook failed (...)`, with the attempt number, duration, status, up to 300 characters of the response or the error and its cause. The hook URL is scrubbed from every logged line.
 | signOut | Session | none | FR-5.3 | 1b |
 | submitContact | contact\_messages, emails, event\_counts | none | FR-7.1 to 7.3, 9.2 | 2 |
 | submitGuestbookEntry | guestbook\_entries, alert email, event\_counts | none | FR-8.1, 8.2, 8.4 | 2 |
@@ -353,8 +353,11 @@ Every admin form shows inline validation (focus goes to the first problem), a sa
 2. Width and height are read from the shrunk file.
 3. `createImageUpload` (after `requireAdmin()`) checks the type (jpeg, png, webp) and size (10 MB). It returns a signed upload URL for `project-images/<project id>/<uuid>.<ext>`, made with the admin's own client.
 4. The browser uploads with an XHR PUT straight to Storage, never through a Vercel function, so the design's progress bar is real. The bucket's limits stay the final check.
-5. Save sends the whole list to `saveProjectImages`, which calls `save_project_images` and then removes replaced and deleted files.
+5. Save sends the whole list to `saveProjectImages`, which calls `save_project_images` and then removes replaced and deleted files. On success the screen goes back to the project editor with "Images saved." (approved 5 Dec 2026). The screen is keyed by the saved list, so it always starts from the server's images with their ids.
+
+**Bug fixed on 8 Dec 2026.** Staying on the images screen after a save, then saving again, sent the saved images without their ids. The database function then returned their own paths as unused, and the action deleted the files that the rows still pointed at (found in production: the Froches Pepper Sauce gallery). The function and the screen are both fixed. The same migration deletes image rows whose file is missing from Storage, so the gallery can be uploaded again.
 6. Files uploaded but not saved are removed by `discardUploads` when Favour saves (replaced again before saving) or leaves without saving.
+7. Locally and in CI, Supabase Storage is on 127.0.0.1, which `next/image` refuses by default (SSRF protection). `next.config.ts` therefore sets `images.dangerouslyAllowLocalIP` only when the Storage host is loopback; production's public Storage host keeps the default (false). The e2e test checks that a published gallery image loads on the public case study (`naturalWidth > 0`, and the optimised copy is a 200 image), not only that it saved.
 
 **Preview (decided 3 Dec 2026):**
 - The editor sends its unsaved form over a `BroadcastChannel` (`admin-preview:<id>`) to the preview tab, in the browser only. It is never sent to the server or stored, and it is gone when the tabs close.
